@@ -16,7 +16,7 @@ class Employee(BaseModel):
 
 class EmployeeCreate(BaseModel):
     employeeID: str = Field(..., examples=["emp12345"])
-    name: str = Field(..., examples=["Jane Doe"])
+    name: str = Field(..., min_length=2, examples=["Jane Doe"])
     email: EmailStr = Field(..., examples=["jane.doe@company.com"])
     department: str = Field(..., examples=["Engineering"])
     role: str = Field(..., examples=["Backend Developer"])
