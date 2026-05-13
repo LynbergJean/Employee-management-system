@@ -3,8 +3,11 @@ install:
 
 
 run:
-	cd backend &&
 	uvicorn app.main:app --reload
 
 test:
 	pytest tests/
+test-cov:
+	pytest --cov=app tests/
+
+	

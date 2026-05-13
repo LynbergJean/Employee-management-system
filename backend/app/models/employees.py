@@ -37,5 +37,9 @@ class EmployeeUpdate(BaseModel):
 
 class EmployeeResponse(BaseModel):
     employeeID: str
-    createdAt: datetime = Field(default_factory = lambda: datetime.now(timezone.utc), examples=["2025-01-15T09:00:00Z"])
-)
+    name: str
+    email: EmailStr
+    department: str
+    role: str
+    status: str
+    createdAt: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), examples=["2025-01-15T09:00:00Z"])
