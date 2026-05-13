@@ -1,0 +1,272 @@
+================================================================================
+  EMS BACKEND — MASTER DEVELOPMENT REFERENCE
+  Application: Employee Management System
+  Stack: Python 3.13 | FastAPI | Uvicorn | Motor | MongoDB | Pydantic | Pytest
+================================================================================
+
+
+--------------------------------------------------------------------------------
+SECTION 1 — PROJECT STRUCTURE
+--------------------------------------------------------------------------------
+
+backend/
+├── app/
+│   ├── core/
+│   │   └── settings.py          # Pydantic BaseSettings — loads .env
+│   ├── db/
+│   │   └── mongo_db.py          # Motor async MongoDB client + db accessors
+│   ├── router/
+│   │   └── health.py            # /health endpoint via APIRouter
+│   └── main.py                  # App factory (create_app), router registration
+├── tests/
+│   ├── conftest.py              # Shared fixtures: client, test_db
+│   ├── test_health.py           # Health endpoint tests
+│   └── test_mongo_connection.py # MongoDB connection + mock tests
+├── .env                         # Environment variables (never commit)
+├── .gitignore
+├── Makefile                     # install / run / test commands
+├── pyproject.toml               # Build system config
+├── pytest.ini                   # Pytest configuration
+└── requirements.txt             # All dependencies pinned
+
+
+--------------------------------------------------------------------------------
+SECTION 2 — ENVIRONMENT SETUP LOG
+--------------------------------------------------------------------------------
+
+Step 1 — Navigate to project root
+  cd /Users/<you>/Documents/Code/Python/EMS/backend
+
+Step 2 — Create virtual environment
+  python3 -m venv venv
+
+Step 3 — Activate virtual environment
+  source venv/bin/activate
+  Prompt should show: (venv)
+
+Step 4 — Install dependencies
+  pip install -r requirements.txt
+
+Step 5 — Start MongoDB (required for DB tests)
+  brew services start mongodb-community
+  Verify: brew services list | grep mongodb
+
+Step 6 — Run the server
+  make run
+  OR: uvicorn app.main:app --reload
+  Server runs at: http://127.0.0.1:8000
+
+Step 7 — Run tests
+  make test
+  OR: pytest tests/
+
+IMPORTANT NOTES:
+  - Always activate the EMS venv before running anything
+  - Never use the spotify or base conda venv for this project
+  - .env must exist in backend/ for settings to load
+  - pymongo must be pinned to 4.8.0 (motor 3.5.1 incompatible with 4.9+)
+
+
+--------------------------------------------------------------------------------
+SECTION 3 — ENVIRONMENT VARIABLES (.env)
+--------------------------------------------------------------------------------
+
+APP_ENV=development
+APP_NAME=Employee Management System
+MONGO_URL=mongodb://localhost:27017
+DB_NAME=ems_db
+MONGO_TEST_DB_NAME=ems_test_db
+
+  - Loaded via pydantic-settings BaseSettings
+  - Never commit .env to Git
+  - Each environment (dev, staging, prod) gets its own .env
+
+
+--------------------------------------------------------------------------------
+SECTION 4 — MAKEFILE COMMANDS
+--------------------------------------------------------------------------------
+
+  make install    — pip install -r requirements.txt
+  make run        — start uvicorn dev server
+  make test       — run pytest test suite
+
+
+--------------------------------------------------------------------------------
+SECTION 5 — KEY FILES EXPLAINED
+--------------------------------------------------------------------------------
+
+app/core/settings.py
+  - Uses pydantic-settings BaseSettings with model_config = ConfigDict(env_file=".env")
+  - Exposes a singleton: settings = Settings()
+  - Import anywhere: from app.core.settings import settings
+
+app/db/mongo_db.py
+  - get_client()     — returns singleton AsyncIOMotorClient (prod)
+  - get_db()         — returns prod database (DB_NAME)
+  - get_test_client() — returns singleton AsyncIOMotorClient (test)
+  - get_test_db()    — returns test database (MONGO_TEST_DB_NAME)
+  - NOTE: uses global state — future improvement is to use lifespan events
+
+app/main.py
+  - create_app() factory pattern — creates FastAPI instance, attaches settings
+    to app.state, registers routers
+  - app = create_app() at module level for uvicorn to pick up
+
+app/router/health.py
+  - APIRouter with GET /health
+  - Returns {"status": "ok"}
+  - No DB dependency — simplest possible endpoint
+
+tests/conftest.py
+  - client fixture   — TestClient(app) for sync HTTP tests
+  - test_db fixture  — real AsyncIOMotorClient pointed at MONGO_TEST_DB_NAME
+
+pytest.ini
+  - asyncio_mode = auto        — handles async tests automatically
+  - testpaths = tests          — where pytest looks for tests
+  - python_files = test_*.py   — file naming convention
+  - addopts = -ra              — show summary of all non-passing tests
+
+
+--------------------------------------------------------------------------------
+SECTION 6 — DEPENDENCY REFERENCE
+--------------------------------------------------------------------------------
+
+PRODUCTION:
+  fastapi==0.115.0          Web framework
+  uvicorn[standard]==0.30.6 ASGI server
+  motor==3.5.1              Async MongoDB driver
+  pymongo==4.8.0            MongoDB driver (motor dependency — do not upgrade past 4.8)
+  pydantic==2.9.2           Data validation
+  pydantic-settings==2.5.2  .env loading via BaseSettings
+  email-validator==2.2.0    Email field validation
+  python-dotenv==1.0.1      .env file support
+
+TESTING:
+  pytest==8.3.3             Test runner
+  pytest-asyncio==0.24.0    Async test support
+  httpx==0.27.2             Async HTTP client (used by TestClient)
+  mongomock-motor==0.0.34   In-memory MongoDB mock for unit tests
+  coverage==7.6.1           Test coverage reporting
+
+KNOWN VULNERABILITIES (non-critical, dev only):
+  python-dotenv==1.0.1      Symlink follow bug — upgrade to 1.2.2 when stable
+  pytest==8.3.3             /tmp directory privilege issue on UNIX
+
+
+--------------------------------------------------------------------------------
+SECTION 7 — TESTING STRATEGY
+--------------------------------------------------------------------------------
+
+Two types of tests used in this project:
+
+  CHARACTERIZATION TESTS
+    - Capture current system behavior as-is
+    - Example: test_mongo_client_ping() — confirms MongoDB returns {"ok": 1.0}
+    - If behavior changes, test breaks and alerts you
+
+  SPECIFICATION TESTS
+    - Define what the system SHOULD do
+    - Example: test_health_returns_ok() — asserts /health returns 200 + correct body
+
+Test layers:
+  Layer 1 — Unit        No real dependencies, use MagicMock / AsyncMock
+  Layer 2 — Integration Real MongoDB connection, uses test_db fixture
+  Layer 3 — API         TestClient hitting FastAPI routes end-to-end
+
+Test DB cleanup:
+  - conftest.py test_db fixture drops MONGO_TEST_DB_NAME after each test
+  - If commented out, data persists (useful for manual inspection)
+  - Manual cleanup: mongosh → use ems_test_db → db.dropDatabase()
+
+
+--------------------------------------------------------------------------------
+SECTION 8 — LEARNING ROADMAP
+--------------------------------------------------------------------------------
+
+LEVEL 1 — FOUNDATIONS
+  [ ] async / await — understand coroutines, event loop, why Motor needs it
+  [ ] Python type hints — str, int, Optional, Union, list[dict]
+  [ ] Pydantic models — BaseModel, field validation, model_config
+  [ ] FastAPI basics — path params, query params, request body, response model
+  [ ] pytest basics — fixtures, assertions, test naming conventions
+
+LEVEL 2 — DATA LAYER
+  [ ] Motor CRUD — insert_one, find_one, find, update_one, delete_one
+  [ ] MongoDB document design — embedding vs referencing
+  [ ] Pydantic + MongoDB — handling ObjectId, serialization
+  [ ] Repository pattern — separating DB logic from route logic
+  [ ] mongomock-motor — writing unit tests without real MongoDB
+
+LEVEL 3 — API ARCHITECTURE
+  [ ] FastAPI Depends() — dependency injection for DB, auth, settings
+  [ ] APIRouter — splitting routes by feature (employees, departments)
+  [ ] Request/Response models — separating input schema from output schema
+  [ ] HTTP status codes — 200, 201, 400, 404, 422, 500
+  [ ] Error handling — HTTPException, custom exception handlers
+
+LEVEL 4 — SECURITY & MIDDLEWARE
+  [ ] JWT authentication — python-jose, token creation and verification
+  [ ] Password hashing — passlib, bcrypt
+  [ ] OAuth2 with FastAPI — OAuth2PasswordBearer, login flow
+  [ ] CORS middleware — allowing frontend origins
+  [ ] Rate limiting — slowapi or custom middleware
+
+LEVEL 5 — PRODUCTION READINESS
+  [ ] Lifespan events — replacing global _client with startup/shutdown hooks
+  [ ] Environment management — dev / staging / prod .env separation
+  [ ] Logging — structlog or Python logging module
+  [ ] Docker — containerizing FastAPI + MongoDB
+  [ ] CI/CD — GitHub Actions running make test on every push
+  [ ] Coverage reports — make coverage with coverage.py
+
+
+--------------------------------------------------------------------------------
+SECTION 9 — COMMON ERRORS & FIXES
+--------------------------------------------------------------------------------
+
+MongoNetworkError: connect ECONNREFUSED 127.0.0.1:27017
+  → MongoDB is not running
+  → Fix: brew services start mongodb-community
+
+ModuleNotFoundError: No module named 'fastapi'
+  → Wrong venv is active
+  → Fix: deactivate && source venv/bin/activate
+
+ImportError: cannot import name '_QUERY_OPTIONS' from 'pymongo.cursor'
+  → pymongo version too new for motor 3.5.1
+  → Fix: pip install pymongo==4.8.0
+
+NameError: name 'settings' is not defined
+  → Missing import in file using settings
+  → Fix: from app.core.settings import settings
+
+SyntaxError: cannot assign to expression
+  → Type annotation written as assignment: _client = Type | None = None
+  → Fix: _client: Type | None = None
+
+collected 0 items
+  → Test file named tests_*.py instead of test_*.py
+  → Fix: rename to test_*.py
+
+fixture 'x' not found
+  → Fixture name in test parameter doesn't match conftest fixture name
+  → Fix: match parameter name exactly to fixture function name
+
+
+--------------------------------------------------------------------------------
+SECTION 10 — NEXT STEPS
+--------------------------------------------------------------------------------
+
+  1. Build Employee model (Pydantic BaseModel)
+  2. Create employee router (POST, GET, PUT, DELETE)
+  3. Create employee repository (DB layer)
+  4. Wire router into main.py
+  5. Write specification tests for each endpoint
+  6. Add authentication (JWT)
+  7. Dockerize the application
+
+
+================================================================================
+  END OF REFERENCE
+================================================================================
