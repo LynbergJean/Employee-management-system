@@ -1,0 +1,143 @@
+================================================================================
+  EMS BACKEND — PUT & DELETE IMPLEMENTATION NOTES
+================================================================================
+
+
+--------------------------------------------------------------------------------
+WHAT WAS IMPLEMENTED
+--------------------------------------------------------------------------------
+
+PUT /employees/{employee_id}   — Update an existing employee
+DELETE /employees/{employee_id} — Delete an existing employee
+
+
+--------------------------------------------------------------------------------
+MODEL CHANGES  (app/models/employees.py)
+--------------------------------------------------------------------------------
+
+EmployeeUpdate:
+  - Removed employeeID from the model entirely
+    Reason: employeeID is an immutable identifier. Allowing it in the update
+    body would let callers change the primary key, breaking lookups and
+    referential integrity. Since it is not in EmployeeUpdate, Pydantic
+    silently ignores it if sent — the stored value never changes.
+    Test 12 (test_put_employee_cannot_update_employeeID) verifies this.
+
+  - Added updatedAt: Optional[datetime] with default_factory=datetime.now(utc)
+    Reason: Every update should record when it happened. The field is
+    auto-generated at the time of the PUT request, not supplied by the caller.
+
+  - Added min_length=2 to name field
+    Reason: Consistent with EmployeeCreate validation rules.
+
+EmployeeResponse:
+  - Added updatedAt: Optional[datetime]
+    Reason: The response must reflect the updatedAt field written to the DB
+    so callers can see when the record was last modified. Optional because
+    newly created employees have no updatedAt yet.
+
+
+--------------------------------------------------------------------------------
+REPOSITORY  (app/repository/employees.py)
+--------------------------------------------------------------------------------
+
+update_employee(employee_id, payload):
+  - Adds updatedAt = datetime.now(timezone.utc) to the payload before writing
+  - Uses find_one_and_update with $set and return_document=True
+  - $set means only the provided fields are updated — all other fields are
+    left untouched. This is what makes test 5
+    (test_put_employee_does_not_overwrite_unchanged_fields) pass.
+  - return_document=True returns the document AFTER the update, not before,
+    so the response always reflects the latest state.
+
+delete_employee(employee_id):
+  - Uses delete_one with a filter on employeeID
+  - Returns True if a document was deleted, False if nothing matched
+  - Using delete_one (not delete_many) ensures only the exact target is
+    removed. This is what makes test 4
+    (test_delete_employee_removes_only_target_not_others) pass.
+
+
+--------------------------------------------------------------------------------
+CONTROLLER  (app/controller/employees.py)
+--------------------------------------------------------------------------------
+
+update_employee(employee_id, payload):
+  - Calls find_by_employee_id first — raises 404 if not found
+  - Calls payload.model_dump(exclude_none=True) to strip out fields the
+    caller did not provide. This is critical — without exclude_none=True,
+    every Optional field would be sent as None to the DB, overwriting
+    existing values with null.
+  - Passes the stripped dict to the repository
+
+delete_employee(employee_id):
+  - Calls find_by_employee_id first — raises 404 if not found
+  - This makes the endpoint non-idempotent by design: a second DELETE on
+    the same ID returns 404, not 204. Test 6
+    (test_delete_is_idempotent_second_call_returns_404) verifies this.
+
+
+--------------------------------------------------------------------------------
+ROUTES  (app/routes/employees.py)
+--------------------------------------------------------------------------------
+
+PUT /employees/{employee_id}
+  - Accepts EmployeeUpdate payload
+  - Returns 200 + EmployeeResponse
+  - 404 if employee not found
+
+DELETE /employees/{employee_id}
+  - Returns 204 No Content on success
+  - No response body — test 9 (test_delete_employee_response_body_is_empty)
+    asserts response.content == b""
+  - 404 if employee not found
+
+
+--------------------------------------------------------------------------------
+TEST FILES
+--------------------------------------------------------------------------------
+
+test_employees_put.py — 15 tests
+  Happy Path (3)  — update single field, update all fields, returns 200
+  Critical (5)    — persists to DB, unchanged fields preserved, 404 unknown,
+                    updatedAt auto-set, cannot update employeeID
+  Negative (5)    — empty body 422, invalid email 422, name too short 422,
+                    malformed id, employeeID ignored by schema
+  Edge Cases (3)  — same value update, unknown fields ignored, sequential
+                    updates reflect latest state
+
+test_employees_delete.py — 10 tests
+  Happy Path (1)  — returns 204
+  Critical (5)    — removes from DB, GET returns 404 after delete, only
+                    target removed, 404 unknown id, second delete returns 404
+  Negative (2)    — malformed id, whitespace id
+  Edge Cases (2)  — response body empty, other records unaffected
+
+
+--------------------------------------------------------------------------------
+KEY DESIGN DECISIONS
+--------------------------------------------------------------------------------
+
+1. exclude_none=True on model_dump()
+   Without this, a PUT with {"role": "Engineer"} would send all other
+   Optional fields as None to MongoDB, wiping name, email, department etc.
+
+2. $set operator in MongoDB update
+   Only updates the fields explicitly provided. Without $set, MongoDB
+   replaces the entire document with the payload.
+
+3. find_one_and_update with return_document=True
+   Returns the updated document in a single atomic operation instead of
+   doing a separate find after the update.
+
+4. employeeID excluded from EmployeeUpdate
+   Immutable identifier. Schema boundary enforced at the Pydantic layer,
+   not the DB layer.
+
+5. DELETE returns 204 No Content
+   HTTP standard for successful deletion with no body to return.
+
+
+================================================================================
+  END
+================================================================================

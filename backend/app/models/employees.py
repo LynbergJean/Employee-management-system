@@ -1,6 +1,6 @@
 #employees request and response pattern
 from typing import Optional
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, model_validator
 from datetime import datetime, timezone
 
 
@@ -26,13 +26,20 @@ class EmployeeCreate(BaseModel):
 
 
 class EmployeeUpdate(BaseModel):
-    employeeID: Optional[str] = Field(default=None, examples=["emp12345"])
-    name: Optional[str] = Field(default=None, examples=["Jane Doe"])
+    name: Optional[str] = Field(default=None, min_length=2, examples=["Jane Doe"])
     email: Optional[EmailStr] = Field(default=None, examples=["jane.doe@company.com"])
     department: Optional[str] = Field(default=None, examples=["Engineering"])
     role: Optional[str] = Field(default=None, examples=["Backend Developer"])
     status: Optional[str] = Field(default=None, examples=["Active"])
-    createdAt: Optional[datetime] = Field(default=None, examples=["2025-01-15T09:00:00Z"])
+    updatedAt: Optional[datetime] = Field(default_factory=lambda: datetime.now(timezone.utc), examples=["2025-01-15T09:00:00Z"])
+
+    @model_validator(mode="before")
+    @classmethod
+    def at_least_one_field(cls, values):
+        updatable = {"name", "email", "department", "role", "status"}
+        if not any(k in values and values[k] is not None for k in updatable):
+            raise ValueError("At least one field must be provided for update")
+        return values
 
 
 class EmployeeResponse(BaseModel):
@@ -43,3 +50,4 @@ class EmployeeResponse(BaseModel):
     role: str
     status: str
     createdAt: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), examples=["2025-01-15T09:00:00Z"])
+    updatedAt: Optional[datetime] = Field(default=None, examples=["2025-01-15T09:00:00Z"])
