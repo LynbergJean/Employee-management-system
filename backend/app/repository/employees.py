@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
+from pymongo.errors import DuplicateKeyError
+from fastapi import HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from app.models.employees import EmployeeCreate
 
@@ -10,7 +12,14 @@ class EmployeeRepository:
 
     async def create_employee(self, payload: EmployeeCreate) -> dict:
         employee = payload.model_dump()
-        result = await self.db["employees"].insert_one(employee)
+        employee["createdAt"] = datetime.now(timezone.utc)
+        try:
+            result = await self.db["employees"].insert_one(employee)
+        except DuplicateKeyError:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Employee with this employeeID already exists"
+            )
         employee["id"] = str(result.inserted_id)
         return employee
 

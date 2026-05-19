@@ -1,5 +1,6 @@
 from app.models.user import UserCreate, UserInDB, UserResponse, ActivityLogEntry
 from app.core.exceptions import DuplicateEmailError
+from pymongo.errors import DuplicateKeyError
 from typing import Optional
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
@@ -12,7 +13,10 @@ class UserRepository:
         if existing_user is not None:
             raise DuplicateEmailError("Email already registered")
         
-        result = await self.collection.insert_one(user.model_dump())
+        try:
+            result = await self.collection.insert_one(user.model_dump())
+        except DuplicateKeyError:
+            raise DuplicateEmailError("Email already registered")
         return str(result.inserted_id)
     
 

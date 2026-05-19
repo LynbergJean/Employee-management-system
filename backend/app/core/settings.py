@@ -13,6 +13,7 @@ class Settings(BaseSettings):
 
     #security settings
     SECRET_KEY: str = "my-secret-key"
+    JWT_SECRET_KEY: str = "my-secret-key"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     BCRYPT_ROUNDS: int = 4

@@ -21,6 +21,7 @@ Makefile (install, run, test shortcuts)
 pytest.ini (asyncio_mode=auto, testpaths=tests, python_files=test_*.py)
 
 create a gitignore file
+
 PHASE 2 — SETTINGS + DB CONNECTION
 --------------------------------------------------------------------------------
 

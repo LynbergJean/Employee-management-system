@@ -1,0 +1,439 @@
+================================================================================
+  ACME TEAM MANAGEMENT APP — BUILD REFERENCE (MAPPED FROM EMS)
+================================================================================
+
+This file maps your EMS project 1:1 to the ACME coding workshop.
+Follow the same order. Same patterns. Different entities.
+
+
+================================================================================
+  ENTITY MAPPING
+================================================================================
+
+EMS Project              →  ACME Project
+─────────────────────────────────────────────────────────────
+Employee                 →  Individual (team member)
+(none)                   →  Team
+(none)                   →  Achievement (monthly, per team)
+(none)                   →  Metadata (individual + team level)
+User (auth)              →  User (auth) — same
+
+
+================================================================================
+  PHASE 1 — SCAFFOLDING (identical to EMS)
+================================================================================
+
+1. python3 -m venv venv → source venv/bin/activate
+2. requirements.txt:
+     fastapi==0.115.0
+     uvicorn[standard]==0.30.6
+     motor==3.5.1
+     pydantic==2.9.2
+     pydantic-settings==2.5.2
+     email-validator==2.2.0
+     python-dotenv==1.0.1
+     pymongo==4.8.0
+     passlib[bcrypt]==1.7.4
+     bcrypt==4.0.1
+     python-jose[cryptography]==3.3.0
+     pytest==8.3.3
+     pytest-asyncio==0.24.0
+     httpx==0.27.2
+     mongomock-motor==0.0.34
+     coverage==7.6.1
+3. pip install -r requirements.txt
+4. .env:
+     APP_ENV=development
+     APP_NAME=ACME Team Management
+     MONGO_URL=mongodb://localhost:27017
+     DB_NAME=acme_db
+     MONGO_TEST_DB_NAME=acme_test_db
+     JWT_SECRET_KEY=your-secret-key
+     ALGORITHM=HS256
+     ACCESS_TOKEN_EXPIRE_MINUTES=30
+     BCRYPT_ROUNDS=4
+5. pyproject.toml
+6. pytest.ini
+7. Makefile (install, run, test)
+
+
+================================================================================
+  PHASE 2 — PROJECT STRUCTURE
+================================================================================
+
+backend/
+├── app/
+│   ├── auth/
+│   │   └── utils.py              # hash_password, verify_password, create/decode token
+│   ├── controller/
+│   │   ├── auth.py               # register, login, me
+│   │   ├── individuals.py        # CRUD business logic
+│   │   ├── teams.py              # CRUD business logic
+│   │   ├── achievements.py       # CRUD business logic
+│   │   └── metadata.py           # CRUD business logic
+│   ├── core/
+│   │   ├── exceptions.py         # DuplicateEmailError, etc.
+│   │   └── settings.py           # BaseSettings loads .env
+│   ├── db/
+│   │   └── mongo_db.py           # get_client, get_db
+│   ├── models/
+│   │   ├── user.py               # UserCreate, UserInDB, UserResponse, Login models
+│   │   ├── individual.py         # Individual models
+│   │   ├── team.py               # Team models
+│   │   ├── achievement.py        # Achievement models
+│   │   └── metadata.py           # Metadata models
+│   ├── repository/
+│   │   ├── users.py              # UserRepository
+│   │   ├── individuals.py        # IndividualRepository
+│   │   ├── teams.py              # TeamRepository
+│   │   ├── achievements.py       # AchievementRepository
+│   │   └── metadata.py           # MetadataRepository
+│   ├── routes/
+│   │   ├── auth.py               # /auth/register, /auth/login, /auth/me
+│   │   ├── health.py             # /health
+│   │   ├── individuals.py        # /individuals CRUD
+│   │   ├── teams.py              # /teams CRUD
+│   │   ├── achievements.py       # /achievements CRUD
+│   │   └── metadata.py           # /metadata CRUD
+│   ├── dependencies.py           # DI chain + get_current_user + require_role
+│   └── main.py                   # create_app factory
+├── tests/
+│   ├── conftest.py               # client, test_db, admin_client, auth_client
+│   ├── test_health.py
+│   ├── test_auth_register.py
+│   ├── test_auth_login.py
+│   ├── test_auth_me.py
+│   ├── test_individuals_post.py
+│   ├── test_individuals_get.py
+│   ├── test_individuals_put.py
+│   ├── test_individuals_delete.py
+│   ├── test_teams_post.py
+│   ├── test_teams_get.py
+│   ├── test_teams_put.py
+│   ├── test_teams_delete.py
+│   ├── test_achievements_post.py
+│   ├── test_achievements_get.py
+│   └── test_metadata.py
+├── .env
+├── .gitignore
+├── Makefile
+├── pyproject.toml
+├── pytest.ini
+└── requirements.txt
+
+
+================================================================================
+  PHASE 3 — BUILD ORDER (same chain of thought)
+================================================================================
+
+STEP 1: Health + Settings + DB
+    settings.py → mongo_db.py → main.py → health.py → test_health.py
+    make test → PASSES
+
+STEP 2: Auth (register, login, me)
+    models/user.py → auth/utils.py → repository/users.py → controller/auth.py
+    → dependencies.py (get_auth_controller, get_current_user, require_role)
+    → routes/auth.py → main.py (include auth_router)
+    → test_auth_register.py → test_auth_login.py → test_auth_me.py
+    make test → PASSES
+
+STEP 3: Individuals (same as Employee in EMS)
+    models/individual.py → repository/individuals.py → controller/individuals.py
+    → dependencies.py (add individual DI chain)
+    → routes/individuals.py (POST/GET/PUT/DELETE with auth)
+    → main.py (include individuals_router)
+    → tests
+    make test → PASSES
+
+STEP 4: Teams
+    models/team.py → repository/teams.py → controller/teams.py
+    → dependencies.py (add team DI chain)
+    → routes/teams.py
+    → main.py (include teams_router)
+    → tests
+    make test → PASSES
+
+STEP 5: Achievements
+    models/achievement.py → repository/achievements.py → controller/achievements.py
+    → dependencies.py → routes/achievements.py → main.py → tests
+    make test → PASSES
+
+STEP 6: Metadata
+    models/metadata.py → repository/metadata.py → controller/metadata.py
+    → dependencies.py → routes/metadata.py → main.py → tests
+    make test → PASSES
+
+
+================================================================================
+  PHASE 4 — MODELS (what each entity looks like)
+================================================================================
+
+INDIVIDUAL
+─────────────────────────────────────────────────────────────
+class IndividualCreate(BaseModel):
+    individualID: str
+    name: str = Field(..., min_length=2)
+    email: EmailStr
+    teamID: str                    # which team they belong to
+    role: str                      # their role in the team
+    location: str                  # city/office
+    employmentType: str            # "direct" or "non-direct"
+    status: str = "Active"
+    createdAt: datetime = Field(default_factory=...)
+
+class IndividualUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2)
+    email: Optional[EmailStr] = None
+    teamID: Optional[str] = None
+    role: Optional[str] = None
+    location: Optional[str] = None
+    employmentType: Optional[str] = None
+    status: Optional[str] = None
+
+class IndividualResponse(BaseModel):
+    individualID: str
+    name: str
+    email: EmailStr
+    teamID: str
+    role: str
+    location: str
+    employmentType: str
+    status: str
+    createdAt: datetime
+    updatedAt: Optional[datetime] = None
+
+
+TEAM
+─────────────────────────────────────────────────────────────
+class TeamCreate(BaseModel):
+    teamID: str
+    name: str = Field(..., min_length=2)
+    description: str
+    leaderID: str                  # individualID of team leader
+    location: str                  # primary team location
+    organizationLeaderID: Optional[str] = None
+    createdAt: datetime = Field(default_factory=...)
+
+class TeamUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2)
+    description: Optional[str] = None
+    leaderID: Optional[str] = None
+    location: Optional[str] = None
+    organizationLeaderID: Optional[str] = None
+
+class TeamResponse(BaseModel):
+    teamID: str
+    name: str
+    description: str
+    leaderID: str
+    location: str
+    organizationLeaderID: Optional[str] = None
+    createdAt: datetime
+    updatedAt: Optional[datetime] = None
+
+
+ACHIEVEMENT
+─────────────────────────────────────────────────────────────
+class AchievementCreate(BaseModel):
+    achievementID: str
+    teamID: str                    # which team
+    month: str                     # "2025-01" format
+    title: str
+    description: str
+    createdAt: datetime = Field(default_factory=...)
+
+class AchievementUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+
+class AchievementResponse(BaseModel):
+    achievementID: str
+    teamID: str
+    month: str
+    title: str
+    description: str
+    createdAt: datetime
+    updatedAt: Optional[datetime] = None
+
+
+METADATA
+─────────────────────────────────────────────────────────────
+class MetadataCreate(BaseModel):
+    metadataID: str
+    entityType: str                # "individual" or "team"
+    entityID: str                  # individualID or teamID
+    key: str
+    value: str
+    createdAt: datetime = Field(default_factory=...)
+
+class MetadataResponse(BaseModel):
+    metadataID: str
+    entityType: str
+    entityID: str
+    key: str
+    value: str
+    createdAt: datetime
+
+
+================================================================================
+  PHASE 5 — ROUTES PER ENTITY
+================================================================================
+
+Each entity gets the same 5 routes:
+
+POST   /entities              → admin only → 201
+GET    /entities              → any logged-in user → 200
+GET    /entities/{id}         → any logged-in user → 200
+PUT    /entities/{id}         → admin only → 200
+DELETE /entities/{id}         → admin only → 204
+
+Replace "entities" with: individuals, teams, achievements, metadata
+
+
+================================================================================
+  PHASE 6 — BUSINESS QUESTIONS (queries to implement)
+================================================================================
+
+These are the questions ACME wants answered. Each becomes a GET endpoint or
+a query in the repository:
+
+1. "Who are the members of each team?"
+   GET /teams/{teamID}/members
+   → repository: db["individuals"].find({"teamID": teamID})
+
+2. "Where are the teams located?"
+   GET /teams → each team has a location field
+
+3. "What are the key achievements of each team on a monthly basis?"
+   GET /achievements?teamID=xxx&month=2025-01
+   → repository: db["achievements"].find({"teamID": teamID, "month": month})
+
+4. "How many teams have team leader not co-located with team members?"
+   GET /teams/insights/leader-not-colocated
+   → controller: for each team, check if leader.location != team.location
+
+5. "How many teams have team leader as a non-direct staff?"
+   GET /teams/insights/leader-non-direct
+   → controller: for each team, get leader, check employmentType == "non-direct"
+
+6. "How many teams have non-direct staff to employees ratio above 20%?"
+   GET /teams/insights/non-direct-ratio
+   → controller: for each team, count non-direct / total, filter > 0.2
+
+7. "How many teams are reporting to an organization leader?"
+   GET /teams/insights/has-org-leader
+   → repository: db["teams"].count_documents({"organizationLeaderID": {"$ne": None}})
+
+
+================================================================================
+  PHASE 7 — TEST PATTERN (repeat for every entity)
+================================================================================
+
+For each entity (individuals, teams, achievements, metadata):
+
+HAPPY PATH:
+  - POST returns 201
+  - POST returns correct data
+  - GET all returns 200 with list
+  - GET all returns correct fields
+  - GET by ID returns 200
+  - GET by ID returns correct entity
+
+CRITICAL:
+  - Duplicate ID returns 409
+  - GET by unknown ID returns 404
+  - PUT persists changes
+  - PUT does not overwrite unchanged fields
+  - DELETE removes from DB
+  - DELETE returns 404 for unknown
+
+NEGATIVE:
+  - Missing required field returns 422
+  - Invalid email returns 422
+  - Empty body returns 422
+  - Short name returns 422
+
+EDGE:
+  - 100 records returns all
+  - Empty DB returns [] not 404
+  - Sequential updates reflect latest
+
+
+================================================================================
+  PHASE 8 — CONFTEST PATTERN
+================================================================================
+
+conftest.py:
+  - test_db         → AsyncMongoMockClient (in-memory)
+  - client          → TestClient with DB override
+  - auth_admin_token → register + promote + login
+  - auth_user_token  → register + login
+  - admin_client    → client with admin Bearer token
+  - auth_client     → client with user Bearer token
+
+
+================================================================================
+  PHASE 9 — SEARCH & FILTER (query params)
+================================================================================
+
+Add query params to GET routes:
+
+@router.get("")
+async def get_all_individuals(
+    teamID: Optional[str] = None,
+    location: Optional[str] = None,
+    status: Optional[str] = None,
+    controller = Depends(get_individual_controller)
+):
+    return await controller.get_all(teamID=teamID, location=location, status=status)
+
+Repository builds the filter dynamically:
+
+async def get_all(self, **filters) -> list[dict]:
+    query = {k: v for k, v in filters.items() if v is not None}
+    return await self.db["individuals"].find(query).to_list(length=100)
+
+
+================================================================================
+  PHASE 10 — DEPLOYMENT CHECKLIST
+================================================================================
+
+1. Git init + .gitignore (venv/, __pycache__/, .env)
+2. Terraform for infrastructure (MongoDB/DocumentDB, EC2/ECS)
+3. Shell script for deployment:
+     #!/bin/bash
+     git pull
+     source venv/bin/activate
+     pip install -r requirements.txt
+     make test
+     make run
+4. Environment variables set on server (not .env file)
+
+
+================================================================================
+  THE REPEATABLE PATTERN (memorize this)
+================================================================================
+
+For EVERY new entity:
+
+1. Write failing test
+2. Create model (Create, Update, Response)
+3. Create repository (CRUD + find_by_id)
+4. Create controller (business logic + HTTP exceptions)
+5. Add to dependencies.py (DI chain)
+6. Create route (POST/GET/PUT/DELETE with auth)
+7. Register router in main.py
+8. make test → PASSES
+9. Test in Postman
+
+Time per entity: ~20-30 minutes once you have the pattern down.
+Total entities: 4 (individuals, teams, achievements, metadata)
+Total time estimate: 2-3 hours for all CRUD
+Auth: 1 hour (already done, copy from EMS)
+Search/filter: 30 minutes
+Insights endpoints: 1 hour
+
+
+================================================================================
+  END
+================================================================================

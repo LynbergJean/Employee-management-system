@@ -15,14 +15,12 @@ class Employee(BaseModel):
 
 
 class EmployeeCreate(BaseModel):
-    employeeID: str = Field(..., examples=["emp12345"])
+    employeeID: str = Field(..., pattern=r'^EMP[0-9]{10}$', examples=["EMP0000000001"])
     name: str = Field(..., min_length=2, examples=["Jane Doe"])
     email: EmailStr = Field(..., examples=["jane.doe@company.com"])
     department: str = Field(..., examples=["Engineering"])
     role: str = Field(..., examples=["Backend Developer"])
     status: str = Field(default="Active", examples=["Active"])
-    #we have this because we want to know the time the employee was created at
-    createdAt: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), examples=["2025-01-15T09:00:00Z"])
 
 
 class EmployeeUpdate(BaseModel):
@@ -49,5 +47,5 @@ class EmployeeResponse(BaseModel):
     department: str
     role: str
     status: str
-    createdAt: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), examples=["2025-01-15T09:00:00Z"])
+    createdAt: datetime
     updatedAt: Optional[datetime] = Field(default=None, examples=["2025-01-15T09:00:00Z"])

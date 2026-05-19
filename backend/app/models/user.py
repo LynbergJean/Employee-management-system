@@ -29,3 +29,13 @@ class UserResponse(BaseModel):
 class ActivityLogEntry(BaseModel):
     action: str
     timestamp: datetime = None
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
