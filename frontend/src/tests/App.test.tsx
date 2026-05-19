@@ -2,8 +2,8 @@ import { render, screen } from '@testing-library/react'
 import App from '../App'
 
 describe('App', () => {
-  it('renders get started heading', () => {
+  it('renders login page by default', () => {
     render(<App />)
-    expect(screen.getByText('Get started')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /login/i })).toBeInTheDocument()
   })
 })
