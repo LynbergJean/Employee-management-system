@@ -1,0 +1,49 @@
+Architecture you built:
+
+FastAPI app factory pattern
+
+Router → Controller → Repository → MongoDB layering
+
+Dependency injection with Depends()
+
+Pydantic models for request/response separation
+
+Async/await with Motor
+
+Be ready to explain:
+
+Why you separate Router, Controller and Repository (separation of concerns)
+
+Why exclude_none=True matters on model_dump() for PATCH/PUT
+
+Why EmployeeUpdate has all optional fields
+
+Why employeeID is excluded from EmployeeUpdate
+
+What $set does in MongoDB vs replacing the whole document
+
+Why find_one_and_update with return_document=True is better than two separate calls
+
+What dependency_overrides does in tests
+
+Why you use mongomock-motor instead of a real DB in tests
+
+The difference between characterization and specification tests
+
+What 201, 204, 404, 409, 422 mean and when each is used
+
+Likely interview questions:
+
+"Walk me through what happens when a POST /employees request comes in"
+
+"How would you add authentication to this?"
+
+"How do you prevent duplicate employees?"
+
+"Why is your test DB separate from your production DB?"
+
+Want me to drill you on any of these?
+change to argon
+
+
+fix created at() date in the db it should return a value 

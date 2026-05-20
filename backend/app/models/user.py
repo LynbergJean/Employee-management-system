@@ -13,7 +13,14 @@ class UserCreate(BaseModel):
     role: UserRole = "user"
 
 
+class UserRegister(BaseModel):
+    name: str = Field(..., min_length=2)
+    email: EmailStr
+    password: str = Field(..., min_length=6)
+
+
 class UserInDB(BaseModel):
+    name: str = ""
     email: EmailStr
     hashed_password: str
     role: UserRole = "user"
@@ -22,8 +29,10 @@ class UserInDB(BaseModel):
 
 class UserResponse(BaseModel):
     id: str
+    name: str = ""
     email: EmailStr
     role: UserRole
+    activity_logs: list = Field(default_factory=list)
 
 
 class ActivityLogEntry(BaseModel):

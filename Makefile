@@ -1,0 +1,30 @@
+install: 
+	cd backend && pip install -r requirements.txt
+
+
+run:
+	cd backend && uvicorn app.main:app --reload
+
+test:
+	cd backend && pytest tests/
+	
+test-cov:
+	cd backend && pytest --cov=app tests/
+
+rm-cache:
+	find . -type d -name __pycache__ -exec rm -rf {} +
+
+fe-install:
+	cd frontend && npm install
+
+fe-run:
+	cd frontend &&npm run dev
+
+fe-test:
+	cd frontend && npm run test
+
+fe-test-cov:
+	cd frontend && npm run coverage
+
+fe-build:
+	cd frontend && npm run build

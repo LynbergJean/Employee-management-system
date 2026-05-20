@@ -1,13 +1,13 @@
 from fastapi import APIRouter, Depends, status
-from app.models.user import UserCreate, UserInDB, UserResponse, LoginRequest, LoginResponse
+from app.models.user import UserCreate, UserRegister, UserInDB, UserResponse, LoginRequest, LoginResponse
 from app.controller.auth import AuthController
 from app.dependencies import get_auth_controller, get_current_user
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-async def register_user(payload: UserCreate, controller: AuthController = Depends(get_auth_controller)) -> UserResponse:
-    return await controller.register_user(payload)
+async def register_user(payload: UserRegister, controller: AuthController = Depends(get_auth_controller)) -> UserResponse:
+    return await controller.register_public(payload)
 
 
 @router.post("/login", response_model=LoginResponse, status_code=status.HTTP_200_OK)

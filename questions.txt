@@ -1,0 +1,312 @@
+EMS Demo Hard Questions and Detailed Answers
+
+1) Walk me through one login request end to end: UI event, API call, backend validation, token issue, storage, and route transition.
+Answer:
+The flow starts in the Login page submit handler. The form prevents default browser submission and sends credentials through 
+the shared API client. The API client is configured with a base URL from environment settings, so the frontend does not 
+hardcode backend host details. The login request is posted to the auth endpoint with email and password.
+
+On the backend, the auth route validates payload shape and credential correctness. If valid, it returns
+ a token payload (access_token and token_type). The frontend receives that response, calls the auth context login function,
+  saves the token in local storage, updates in-memory auth state, and then navigates to the post-login route (employees area).
+   From this point onward, subsequent API calls include the bearer token automatically via the request interceptor.
+
+2) Why did you choose React Context for auth state instead of Redux, Zustand, or server-state-only patterns?
+Answer:
+React Context is appropriate here because auth state is small, globally relevant, and low frequency for updates. 
+We only need token, login, and logout behavior. That does not justify larger state frameworks yet.
+
+Tradeoff:
+- Context benefits: built-in, minimal boilerplate, easy onboarding, enough for current scope.
+- Context limits: coarse re-renders and weaker ergonomics for large complex state trees.
+
+If app complexity grows (many auth-derived permissions, multi-tenant data, heavy concurrent state updates),'=
+ moving to a dedicated state library could improve performance and structure. 
+ For now, Context keeps the solution simple and maintainable.
+
+3) What are the boundaries between UI components, API client, and auth/session logic in your codebase?
+Answer:
+UI components collect user input and render state. They should not manually build authorization headers or 
+replicate HTTP error policy. The API client centralizes HTTP concerns: base URL, auth header injection, 
+and global 401 handling. The auth/session layer holds token state and provides login/logout semantics.
+
+Boundary summary:
+- UI layer: forms, buttons, navigation, user feedback.
+- API layer: transport details, interceptors, shared request behavior.
+- Auth layer: token lifecycle and session transitions.
+
+This separation makes behavior easier to test and avoids duplicating security-sensitive code in many components.
+
+4) If the app grows 10x, what part of your frontend architecture breaks first?
+Answer:
+The likely pressure points are:
+- Global context granularity: too many consumers re-render on auth-related updates.
+- API scaling: no structured domain services can cause endpoint call sprawl.
+- Error handling UX: single generic error patterns become insufficient for complex journeys.
+- Routing complexity: route guards and role checks need stronger policy modeling.
+
+First refactors at scale would include:
+- Feature-based folder structure and typed API modules by domain.
+- A richer data-fetching strategy (query library for cache/invalidation).
+- Finer-grained auth/permission selectors.
+- Centralized notification and error classification model.
+
+5) Why store the token in localStorage instead of HttpOnly cookies? What risks does that introduce?
+Answer:
+Local storage is easy to implement and framework-agnostic, but it is exposed to JavaScript at runtime. That means any successful cross-site scripting event can read the token.
+
+HttpOnly cookies reduce token theft risk from script execution because JS cannot read cookie values directly. However, cookie-based auth requires CSRF mitigations and backend cookie strategy.
+
+Risk statement for current approach:
+- Main risk is XSS-based token exfiltration.
+- Mitigation must focus on strict input handling, escaping, CSP, and dependency hygiene.
+
+6) How do you protect against XSS given token storage choices?
+Answer:
+Protection is layered:
+- Avoid dangerous HTML rendering patterns.
+- Keep React default escaping behavior (do not inject untrusted HTML).
+- Validate and sanitize backend input and output.
+- Apply strict Content Security Policy in deployment.
+- Minimize third-party script trust.
+- Keep dependencies patched.
+
+Because tokens are in local storage, XSS prevention becomes critical, not optional.
+
+7) How do you handle token expiration and refresh? What happens mid-session?
+Answer:
+Current behavior is fail-closed on unauthorized responses: if backend returns 401, the interceptor clears token and sends the user to login. That is safe and simple.
+
+A more advanced pattern adds refresh tokens:
+- Access token short-lived.
+- Refresh token securely stored (preferably HttpOnly cookie).
+- On expired access token, silently refresh once, retry original request.
+- If refresh fails, force logout.
+
+Mid-session today: user is logged out on next unauthorized response.
+
+8) What prevents unauthorized users from calling protected backend endpoints directly with curl/Postman?
+Answer:
+Frontend route guards improve user experience but do not secure backend resources by themselves. Real enforcement is on backend authorization checks. Protected endpoints must verify bearer token signature, validity, and claims before processing. Without valid auth, backend returns 401 or 403 regardless of caller source.
+
+9) How do you handle role-based access (admin vs employee) in both frontend and backend?
+Answer:
+Backend is source of truth. Role claims should be embedded in token or fetched from backend and enforced on each protected endpoint.
+
+Frontend role checks are for UX:
+- Hide/disable inaccessible actions.
+- Prevent confusing navigation.
+
+But frontend checks are not trusted for security. Backend must validate every action against role policy.
+
+10) What data from auth responses is trusted by frontend vs validated by backend?
+Answer:
+Frontend can trust auth response enough for rendering and client flow decisions, but not as a security authority. Backend validates credentials, token integrity, expiry, issuer/audience, and permissions on every protected request.
+
+Frontend trust level:
+- Display and flow control.
+Backend trust level:
+- Security and data access decisions.
+
+11) Show me exactly how 401s are handled globally and why that behavior is safe.
+Answer:
+The Axios response interceptor catches failed responses. If status is 401, token is removed from local storage and browser is redirected to login. This creates a global fail-closed behavior:
+- No stale invalid token remains.
+- User is forced to re-authenticate.
+- Repeated unauthorized requests are reduced.
+
+Safety benefit is consistency: every API call follows same unauthorized policy.
+
+12) What happens on network timeout, 500 errors, or backend downtime?
+Answer:
+Those are non-401 failures, so they should surface to feature-level handlers that show meaningful UI errors (retry prompts, service unavailable messages). A robust strategy includes:
+- Request timeout settings.
+- Error normalization function.
+- User-friendly messages by class (network vs server vs validation).
+- Optional retry/backoff for idempotent requests.
+
+13) How do you prevent duplicate submissions (double click login/create employee)?
+Answer:
+Use a submitting flag in UI state:
+- Disable submit button while request in flight.
+- Ignore additional submit events until completion.
+- Provide loading indicator for clarity.
+
+Backend should also remain idempotent or enforce duplicate controls where needed.
+
+14) Do you use request cancellation when navigating away from a page?
+Answer:
+If not implemented yet, it is a useful improvement. Abort stale requests on unmount or route change to prevent race conditions and state updates on unmounted components. Modern Axios and fetch patterns support AbortController-based cancellation.
+
+15) How do you standardize error payloads so UI messages are consistent?
+Answer:
+Define a shared error contract from backend, such as code, message, and optional field errors. In frontend, centralize mapping from transport errors to display model:
+- Validation errors map to field messages.
+- Auth errors map to re-login prompts.
+- Server errors map to generic recoverable notifications.
+
+Consistency improves both UX and testability.
+
+16) How do route guards behave on hard refresh for protected pages?
+Answer:
+On refresh, auth context initializes token from local storage. If token exists, protected route can render. If absent, guard redirects to login. If token is present but invalid/expired, first protected API call returns 401 and triggers logout/redirect.
+
+17) Can a user briefly see protected UI before redirect (flash of unauthorized content)?
+Answer:
+It can happen if guard logic renders before auth restoration/validation resolves. To avoid flash:
+- Add a short auth-initializing state.
+- Render a loading screen until auth status is known.
+- Only render protected children when status is authenticated.
+
+18) What happens if token exists but is invalid/corrupt?
+Answer:
+Guard may initially treat existence as logged-in. Then protected request fails with 401, interceptor clears token, and user is redirected to login. This converges to safe state quickly.
+
+19) How do deep links to protected routes behave before auth is restored?
+Answer:
+Deep links should pass through guard. If session is valid, user stays on requested path. If not, redirect to login. Best practice is preserving intended destination and redirecting back after successful login.
+
+20) After creating/updating/deleting an employee, how do you guarantee UI is consistent with backend truth?
+Answer:
+Strong approach is to reconcile with backend response and then re-fetch or invalidate relevant list queries. For simple implementations, optimistic local mutation can work, but final source of truth should come from server confirmation.
+
+21) Do you do optimistic updates? If yes, how do you roll back on failure?
+Answer:
+If optimistic updates are used:
+- Snapshot previous state.
+- Apply temporary UI update immediately.
+- If request fails, restore snapshot and notify user.
+- If success, reconcile with server response.
+
+If optimistic logic is not in place, conservative refresh-after-mutation is safer.
+
+22) How do you avoid stale data after login/logout switches between users?
+Answer:
+On logout:
+- Clear token and auth context.
+- Clear cached user-specific data.
+
+On login:
+- Reinitialize user context and fetch scoped resources.
+
+Never retain prior user data across session boundaries.
+
+23) What critical flows are currently untested?
+Answer:
+Common high-risk gaps to call out honestly:
+- Expired token and forced redirect path.
+- Network failure UX states.
+- Protected route deep-link behavior.
+- Mutation conflict and rollback scenarios.
+- Cross-tab session behavior.
+
+24) Show me one test that proves auth guard behavior under invalid token.
+Answer:
+Test concept:
+- Seed local storage with fake token.
+- Render a protected route component.
+- Mock protected API request to return 401.
+- Assert token is removed.
+- Assert navigation redirects to login.
+
+This validates guard plus interceptor interplay under invalid session.
+
+25) How do you test Axios interceptors without coupling too tightly to implementation details?
+Answer:
+Test behavior, not private internals:
+- Trigger requests through public API client.
+- Assert outgoing headers include bearer token when token exists.
+- Assert 401 response causes token clear and redirect effect.
+
+Avoid testing interceptor registration internals directly.
+
+26) What is your strategy for integration tests against a real backend, not just mocked API calls?
+Answer:
+Use dedicated test environment with seeded data and isolated database. Run end-to-end scenarios via browser automation or integration harness:
+- Login success/failure.
+- Protected resource access.
+- CRUD lifecycle.
+- Permission denial checks.
+
+This verifies real contracts and catches drift between frontend assumptions and backend behavior.
+
+27) How would you test race conditions (rapid nav + pending requests)?
+Answer:
+Create deterministic tests with controlled promise timing:
+- Start request.
+- Navigate away before resolve.
+- Resolve request.
+- Assert no stale state updates or crashes.
+
+Use cancellation and mounted guards to ensure safe behavior.
+
+28) What is the exact API contract for login and employee CRUD? How is it versioned?
+Answer:
+The contract should define endpoint paths, methods, request body schema, response schema, error schema, and auth requirements for each route. Versioning can be URI-based (for example /v1) or header-based. Document this with OpenAPI and keep frontend types aligned to that contract.
+
+29) How do you validate and sanitize payloads server-side?
+Answer:
+Use strict schema validation and domain constraints before processing. Reject malformed input with clear validation errors. Sanitize fields where needed and enforce business rules at service/repository boundaries.
+
+30) What happens if backend response shape changes unexpectedly?
+Answer:
+Best defense is typed response contracts and runtime-safe parsing. If shape drift occurs:
+- Frontend should fail predictably with controlled error paths.
+- Monitoring should surface breakage quickly.
+- Contract tests should catch mismatch before release.
+
+31) How do you prevent over-posting or mass assignment bugs in employee updates?
+Answer:
+On backend, accept only whitelisted update fields and ignore or reject unknown fields. Never bind raw user payload directly to sensitive model attributes. Enforce explicit DTO/schema mapping.
+
+32) How is environment configuration handled across local, staging, production?
+Answer:
+Frontend uses environment variables at build/runtime conventions (Vite-prefixed variables). Each environment gets its own API base URL and feature flags. Sensitive secrets stay out of frontend bundles and out of source control.
+
+33) What would break if VITE_API_BASE_URL is missing or wrong?
+Answer:
+Requests would target undefined or wrong host, causing immediate request failures (network errors, CORS issues, or 404). Good practice is startup validation and a clear user-facing configuration error in development.
+
+34) How do you handle CORS securely for browser clients?
+Answer:
+Backend should explicitly allow trusted origins, required methods, and headers. Avoid wildcard origin with credentials. Keep CORS policy environment-scoped and minimal.
+
+35) What logging/observability helps you debug auth failures in production?
+Answer:
+Useful signals:
+- Structured backend logs for auth failures (without leaking secrets).
+- Request IDs for correlation.
+- Frontend error telemetry for API failure classes.
+- Dashboard alerts for spikes in 401/403/5xx.
+
+This lets teams separate user mistakes from system regressions.
+
+36) What are your rollback steps if a frontend deploy breaks login?
+Answer:
+Operational playbook:
+- Detect via monitoring and user reports.
+- Roll back to last known stable frontend build.
+- Confirm auth success path in staging and production smoke checks.
+- Patch and redeploy with targeted tests.
+- Document root cause and prevention controls.
+
+37) Where are your largest render/perf bottlenecks likely to appear first?
+Answer:
+Likely points:
+- Large employee lists without pagination/virtualization.
+- Re-renders from broad context updates.
+- Expensive component trees without memoization strategy.
+
+Profiling should drive optimization, not assumptions.
+
+38) What would you cache client-side, and what must always be fetched fresh?
+Answer:
+Cache stable, read-heavy reference data and recently viewed lists where staleness tolerance exists. Always fetch fresh for security-sensitive or rapidly changing records, permission checks, and critical workflow decisions.
+
+39) How do you plan for pagination/filter/sort on employee lists at scale?
+Answer:
+Use server-side pagination, filter, and sort parameters. Return total counts and page metadata. In frontend, keep query state in URL when useful, debounce filter inputs, and preserve user context when navigating.
+
+40) What is your one-minute defense of this architecture to an interviewer?
+Answer:
+This app uses clear separation of concerns: React components handle interaction and rendering, auth context handles session state, and a centralized API client enforces consistent request/response behavior. Security is backend-enforced with token validation on protected endpoints, while frontend route guards improve user flow. The implementation is intentionally simple for current scope but structured to scale toward stronger patterns (query caching, role policy expansion, refresh-token strategy, and richer observability) as product complexity grows.

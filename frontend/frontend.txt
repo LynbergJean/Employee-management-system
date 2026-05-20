@@ -1,0 +1,779 @@
+================================================================================
+FRONTEND DEEP-DIVE STUDY GUIDE — Employee Management System
+================================================================================
+
+This document explains EVERY part of the frontend so you can demo it with full
+confidence. Read it top to bottom. Each section builds on the previous one.
+
+================================================================================
+TABLE OF CONTENTS
+================================================================================
+1. Architecture Overview (React + Vite + TypeScript)
+2. How the App Starts (main.tsx → App.tsx)
+3. Routing (react-router-dom)
+4. Context & State Management (AuthContext)
+5. Protected Routes (Route Guards)
+6. API Layer (Axios + Interceptors)
+7. Pages Breakdown (Login, Register, Employees, Dashboard, Profile, Reports)
+8. Components (Navbar, ProtectedRoutes)
+9. Role-Based UI (Admin vs User)
+10. JWT Token Handling (Storage, Decoding, Expiry)
+11. How Login Works End-to-End
+12. How the Employees Page Works
+13. Filtering (Client-Side)
+14. CRUD Operations from the UI
+15. Error Handling on the Frontend
+16. Testing Strategy (Vitest + React Testing Library)
+17. Styling Approach
+18. Environment Variables
+19. Build & Dev Commands
+
+================================================================================
+1. ARCHITECTURE OVERVIEW
+================================================================================
+
+TECH STACK:
+- React 19        → UI library (components, state, rendering)
+- TypeScript      → Type-safe JavaScript (catches bugs at compile time)
+- Vite            → Build tool (fast dev server, hot reload)
+- react-router-dom → Client-side routing (no page reloads)
+- Axios           → HTTP client (talks to backend API)
+- Chart.js        → Pie chart on Reports page
+- Vitest          → Test runner (like Jest but for Vite)
+
+FOLDER STRUCTURE:
+  src/
+  ├── api/           → Axios instance & interceptors
+  ├── components/    → Reusable UI pieces (Navbar, ProtectedRoutes)
+  ├── context/       → Global state (AuthContext)
+  ├── pages/         → Full page components (Login, Dashboard, etc.)
+  ├── tests/         → Unit tests
+  ├── App.tsx        → Root component (routing setup)
+  ├── App.css        → All styles
+  └── main.tsx       → Entry point (renders App into DOM)
+
+WHY THIS STRUCTURE?
+- api/ → separates HTTP logic from UI logic
+- context/ → global state accessible from any component
+- pages/ → each page is self-contained
+- components/ → shared pieces used across multiple pages
+
+================================================================================
+2. HOW THE APP STARTS
+================================================================================
+
+FILE: src/main.tsx
+
+  import { createRoot } from 'react-dom/client'
+  import App from './App.tsx'
+
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>
+  )
+
+WHAT HAPPENS:
+  1. Browser loads index.html
+  2. index.html has <div id="root"></div>
+  3. Vite loads main.tsx
+  4. createRoot finds the "root" div
+  5. Renders <App /> inside it
+  6. React takes over — everything is now a React component
+
+WHAT IS StrictMode?
+- Development-only wrapper
+- Renders components twice to catch bugs
+- Warns about deprecated patterns
+- Does NOT affect production builds
+
+================================================================================
+3. ROUTING — react-router-dom
+================================================================================
+
+FILE: src/App.tsx
+
+  function App() {
+    return (
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<Navigate to="/login" replace />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/employees" element={<ProtectedRoutes><EmployeesList /></ProtectedRoutes>} />
+            <Route path="/profile" element={<ProtectedRoutes><MyProfile /></ProtectedRoutes>} />
+            <Route path="/dashboard" element={<ProtectedRoutes><Dashboard /></ProtectedRoutes>} />
+            <Route path="/reports" element={<ProtectedRoutes><Reports /></ProtectedRoutes>} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    )
+  }
+
+BREAKING THIS DOWN:
+
+  <AuthProvider>
+    Wraps EVERYTHING. Makes auth state (token, role) available to all components.
+
+  <BrowserRouter>
+    Enables client-side routing. URL changes without full page reloads.
+
+  <Routes>
+    Only ONE route matches at a time.
+
+  <Route path="/" element={<Navigate to="/login" replace />} />
+    Visiting "/" immediately redirects to "/login".
+    "replace" means it replaces the history entry (back button won't go to "/").
+
+  <Route path="/employees" element={<ProtectedRoutes><EmployeesList /></ProtectedRoutes>} />
+    "/employees" is wrapped in ProtectedRoutes.
+    If no token → redirected to /login.
+    If token exists → EmployeesList renders.
+
+HOW CLIENT-SIDE ROUTING WORKS:
+- Traditional: click link → browser requests new HTML from server
+- React Router: click link → JavaScript swaps the component, URL updates
+- No page reload, instant transitions, state preserved
+
+================================================================================
+4. CONTEXT & STATE MANAGEMENT — AuthContext
+================================================================================
+
+FILE: src/context/AuthContext.tsx
+
+PROBLEM: Multiple pages need to know if the user is logged in and what role
+they have. Passing this through props would be messy (prop drilling).
+
+SOLUTION: React Context — a "global variable" for React components.
+
+  interface AuthContextType {
+      token: string | null;
+      role: string | null;
+      login: (token: string) => void;
+      logout: () => void;
+  }
+
+  const AuthContext = createContext<AuthContextType | null>(null);
+
+  export const AuthProvider = ({ children }) => {
+      const [token, setToken] = useState(localStorage.getItem("token"));
+      const [role, setRole] = useState(() => {
+          const t = localStorage.getItem("token");
+          return t ? decodeToken(t)?.role ?? null : null;
+      });
+
+      const login = (newToken: string) => {
+          localStorage.setItem("token", newToken);
+          setToken(newToken);
+          setRole(decodeToken(newToken)?.role ?? null);
+      }
+
+      const logout = () => {
+          localStorage.removeItem("token");
+          setToken(null);
+          setRole(null);
+      }
+
+      return (
+          <AuthContext.Provider value={{ token, role, login, logout }}>
+              {children}
+          </AuthContext.Provider>
+      );
+  }
+
+  export const useAuth = () => useContext(AuthContext);
+
+HOW IT WORKS:
+
+  1. AuthProvider wraps the entire app (in App.tsx)
+  2. It holds token and role in React state
+  3. On app load, it checks localStorage for an existing token
+  4. If found, it decodes the role from the JWT
+  5. Any component can call useAuth() to get { token, role, login, logout }
+
+  login(token):
+    - Saves token to localStorage (persists across page refreshes)
+    - Updates React state (triggers re-renders)
+    - Decodes role from JWT payload
+
+  logout():
+    - Removes token from localStorage
+    - Clears React state
+    - Components re-render (ProtectedRoutes redirects to /login)
+
+WHY localStorage?
+- Persists across page refreshes and browser restarts
+- Without it, you'd have to login every time you refresh
+
+WHAT IS decodeToken?
+  function decodeToken(token: string) {
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      return { role: payload.role };
+  }
+
+- JWT has 3 parts: header.payload.signature
+- token.split('.')[1] gets the payload (middle part)
+- atob() decodes base64 → JSON string
+- JSON.parse() → JavaScript object
+- We extract the "role" field
+
+NOTE: This is for UI purposes only. The backend ALWAYS verifies the full
+token signature. Tampering with localStorage won't grant admin access.
+
+================================================================================
+5. PROTECTED ROUTES — Route Guards
+================================================================================
+
+FILE: src/components/ProtectedRoutes.tsx
+
+  export const ProtectedRoutes = ({ children }) => {
+      const auth = useAuth();
+      return auth?.token ? children : <Navigate to="/login" replace />;
+  };
+
+WHAT IT DOES:
+- Checks if a token exists in AuthContext
+- If YES → render the children (the protected page)
+- If NO → redirect to /login
+
+HOW IT'S USED:
+  <Route path="/employees" element={
+    <ProtectedRoutes>
+      <EmployeesList />
+    </ProtectedRoutes>
+  } />
+
+THE FLOW:
+  1. User navigates to /employees
+  2. ProtectedRoutes renders
+  3. Calls useAuth() to check for token
+  4. If token exists → <EmployeesList /> renders
+  5. If no token → <Navigate to="/login" /> renders (redirect)
+
+WHEN DOES TOKEN DISAPPEAR?
+- User clicks Logout (logout() clears it)
+- Token expires and a 401 response clears it (axios interceptor)
+- User manually clears localStorage
+
+================================================================================
+6. API LAYER — Axios + Interceptors
+================================================================================
+
+FILE: src/api/axios.ts
+
+  const api = axios.create({
+      baseURL: import.meta.env.VITE_API_BASE_URL,  // http://localhost:8000
+  });
+
+  // REQUEST INTERCEPTOR — runs before every request
+  api.interceptors.request.use((config) => {
+      const token = localStorage.getItem("token");
+      if (token) {
+          config.headers.Authorization = `Bearer ${token}`;
+      }
+      return config;
+  });
+
+  // RESPONSE INTERCEPTOR — runs after every response
+  api.interceptors.response.use(
+      (response) => response,
+      (error) => {
+          if (error.response?.status === 401) {
+              localStorage.removeItem("token");
+          }
+          return Promise.reject(error);
+      }
+  );
+
+WHAT ARE INTERCEPTORS?
+- Middleware for HTTP requests/responses
+- Request interceptor: automatically adds the JWT token to every request
+- Response interceptor: automatically handles 401 errors
+
+WHY?
+- Without request interceptor: every API call would need manual token handling
+- Without response interceptor: expired tokens would cause confusing errors
+
+THE FLOW:
+  1. Component calls api.get('/employees')
+  2. REQUEST INTERCEPTOR adds: Authorization: Bearer eyJhbG...
+  3. Request goes to http://localhost:8000/employees
+  4. Response comes back
+  5. RESPONSE INTERCEPTOR checks status
+  6. If 401 → clears token (session expired)
+  7. Component receives the response (or error)
+
+WHAT IS baseURL?
+- All requests are relative to this URL
+- api.get('/employees') → GET http://localhost:8000/employees
+- api.post('/auth/login', data) → POST http://localhost:8000/auth/login
+
+================================================================================
+7. PAGES BREAKDOWN
+================================================================================
+
+--- LOGIN PAGE (src/pages/login.tsx) ---
+
+STATE:
+  email, password → form inputs
+  error → error message to display
+
+FLOW:
+  1. User types email and password
+  2. Clicks Login button → handleSubmit fires
+  3. Calls api.post('/auth/login', { email, password })
+  4. If success → auth.login(token) saves token, navigate('/employees')
+  5. If error → setError("Invalid email or password")
+
+--- REGISTER PAGE (src/pages/Register.tsx) ---
+
+STATE:
+  name, email, password, error
+
+FLOW:
+  1. User fills form
+  2. Calls api.post('/auth/register', { name, email, password })
+  3. If success → navigate('/login') (go login with new account)
+  4. If error → shows error (e.g., "Email already registered")
+
+NOTE: Register always creates "user" role. No way to register as admin.
+
+--- EMPLOYEES LIST (src/pages/EmployeesList.tsx) ---
+
+The most complex page. Handles:
+  - Fetching and displaying employees in a table
+  - Filtering by name and department
+  - Adding new employees (admin only)
+  - Editing employees inline (admin only)
+  - Deleting employees (admin only)
+
+STATE:
+  employees       → array of all employees from API
+  filterName      → current name filter text
+  filterDepartment → current department filter text
+  editing         → employeeID currently being edited (or null)
+  editForm        → form data for the employee being edited
+  showAddForm     → whether the add form is visible
+  addForm         → form data for new employee
+  addError        → error message for add form
+
+--- DASHBOARD (src/pages/Dashboard.tsx) ---
+
+Fetches all employees and computes stats CLIENT-SIDE:
+  - Total count
+  - Active vs Inactive count
+  - Department breakdown (using reduce)
+  - Recent hires (sorted by createdAt, take first 5)
+
+--- MY PROFILE (src/pages/MyProfile.tsx) ---
+
+Calls GET /auth/me to get current user info:
+  - Email
+  - Role
+  - Activity logs (registration events, etc.)
+
+--- REPORTS (src/pages/Reports.tsx) ---
+
+Fetches employees and renders a pie chart:
+  - Uses chart.js + react-chartjs-2
+  - Groups employees by department
+  - Each department gets a color slice
+
+================================================================================
+8. COMPONENTS
+================================================================================
+
+--- NAVBAR (src/components/Navbar.tsx) ---
+
+  <nav className="navbar">
+      <span className="navbar-title">Employee Management System</span>
+      <div className="navbar-links">
+          <Link to="/employees">Home</Link>
+          <Link to="/dashboard">Dashboard</Link>
+          <Link to="/reports">Reports</Link>
+          <Link to="/profile">My Profile</Link>
+      </div>
+      <button onClick={handleLogout}>Logout</button>
+  </nav>
+
+- Fixed at top of every protected page
+- <Link> components navigate without page reload
+- Logout button calls auth.logout() then navigates to /login
+
+--- PROTECTED ROUTES (src/components/ProtectedRoutes.tsx) ---
+
+Already covered in section 5. Simple guard component.
+
+================================================================================
+9. ROLE-BASED UI — Admin vs User
+================================================================================
+
+The frontend reads the role from the JWT token (via AuthContext).
+
+  const auth = useAuth();
+  const isAdmin = auth?.role === "admin";
+
+WHAT ADMINS SEE (that users don't):
+  - "+ Add Employee" button
+  - "Edit" button on each row
+  - "Delete" button on each row
+  - "Actions" column header in the table
+
+HOW IT'S IMPLEMENTED:
+  {isAdmin && <button>+ Add Employee</button>}
+  {isAdmin && <th>Actions</th>}
+  {isAdmin && (
+      <td>
+          <button onClick={() => handleEdit(emp)}>Edit</button>
+          <button onClick={() => handleDelete(emp.employeeID)}>Delete</button>
+      </td>
+  )}
+
+The pattern {condition && <JSX>} means:
+  - If condition is true → render the JSX
+  - If condition is false → render nothing
+
+SECURITY NOTE:
+  The frontend hides buttons, but the BACKEND enforces permissions.
+  Even if someone hacks the UI to show buttons, the API will return 403.
+  Frontend role check = UX convenience
+  Backend role check = actual security
+
+================================================================================
+10. JWT TOKEN HANDLING
+================================================================================
+
+WHERE IS THE TOKEN?
+  - localStorage under key "token"
+  - React state in AuthContext (for reactivity)
+
+WHEN IS IT SET?
+  - After successful login: auth.login(data.access_token)
+
+WHEN IS IT REMOVED?
+  - User clicks Logout: auth.logout()
+  - API returns 401: axios interceptor removes it
+
+WHEN IS IT SENT?
+  - Every API request: axios request interceptor adds it to headers
+
+TOKEN EXPIRY:
+  - Backend sets exp: now + 30 minutes
+  - After 30 min, backend rejects the token with 401
+  - Axios interceptor catches 401, removes token
+  - Next protected page access → ProtectedRoutes redirects to /login
+
+CAN SOMEONE TAMPER WITH IT?
+  - They can DECODE it (it's just base64, not encrypted)
+  - They CANNOT MODIFY it (signature would be invalid)
+  - Backend verifies signature with SECRET_KEY on every request
+  - Modified token → 401 "Could not validate credentials"
+
+================================================================================
+11. HOW LOGIN WORKS END-TO-END
+================================================================================
+
+  1. User is on /login page
+  2. Types email: "test@company.com", password: "password123"
+  3. Clicks "Login" button
+  4. handleSubmit fires:
+     - e.preventDefault() stops form from reloading page
+     - api.post('/auth/login', { email, password })
+
+  5. Axios REQUEST INTERCEPTOR:
+     - No token in localStorage yet → no Authorization header added
+
+  6. Request goes to backend:
+     POST http://localhost:8000/auth/login
+     Body: {"email": "test@company.com", "password": "password123"}
+
+  7. Backend processes:
+     - Rate limiter: under 5 attempts? → allow
+     - Route → Controller → Repository
+     - Find user by email
+     - Verify password hash
+     - Generate JWT: { sub: "test@company.com", role: "admin", exp: ... }
+     - Return: { access_token: "eyJhbG...", token_type: "bearer" }
+
+  8. Frontend receives response:
+     - auth.login(data.access_token) is called
+     - Token saved to localStorage
+     - Token decoded → role = "admin"
+     - React state updates (token, role)
+
+  9. navigate('/employees') is called:
+     - URL changes to /employees
+     - ProtectedRoutes checks: token exists? YES
+     - EmployeesList renders
+
+  10. EmployeesList useEffect fires:
+      - api.get('/employees')
+      - Axios interceptor adds: Authorization: Bearer eyJhbG...
+      - Backend verifies token, returns employee list
+      - setEmployees(res.data) → table renders
+
+================================================================================
+12. HOW THE EMPLOYEES PAGE WORKS
+================================================================================
+
+ON MOUNT (useEffect):
+  - Calls api.get('/employees')
+  - Stores response in employees state
+  - Table renders with all employees
+
+FILTERING:
+  - Two input fields: filterName, filterDepartment
+  - As user types, state updates → filteredEmployees recomputes
+  - Table re-renders showing only matching employees
+  - This is CLIENT-SIDE filtering (no API call needed)
+
+ADDING (admin only):
+  - Click "+ Add Employee" → showAddForm = true → form appears
+  - Fill in fields → click Submit
+  - api.post('/employees', addForm)
+  - If success → hide form, clear fields, refetch employees
+  - If error → show error message (duplicate, validation, etc.)
+
+EDITING (admin only):
+  - Click "Edit" → editing = emp.employeeID
+  - Row transforms into input fields (pre-filled with current values)
+  - Modify fields → click "Save"
+  - api.put(`/employees/${editing}`, editForm)
+  - Row returns to normal, data refreshed
+
+DELETING (admin only):
+  - Click "Delete"
+  - api.delete(`/employees/${employeeID}`)
+  - Refetch employees → deleted row disappears
+
+================================================================================
+13. FILTERING (Client-Side)
+================================================================================
+
+  const filteredEmployees = employees.filter(emp =>
+      emp.name.toLowerCase().startsWith(filterName.toLowerCase()) &&
+      emp.department.toLowerCase().includes(filterDepartment.toLowerCase())
+  );
+
+HOW IT WORKS:
+  - .filter() creates a new array with only matching items
+  - Name filter: startsWith (typing "john" matches "John Smith" not "Sarah Johnson")
+  - Department filter: includes (typing "eng" matches "Engineering")
+  - Both are case-insensitive (.toLowerCase())
+  - Runs on every render (whenever filterName or filterDepartment changes)
+
+WHY CLIENT-SIDE?
+  - Data is already loaded (no extra API calls)
+  - Instant feedback as user types
+  - Works offline once data is loaded
+  - Fine for small datasets (< 1000 employees)
+
+================================================================================
+14. CRUD OPERATIONS FROM THE UI
+================================================================================
+
+CRUD = Create, Read, Update, Delete
+
+  CREATE → POST /employees (admin only)
+    Frontend: handleAdd() → api.post('/employees', addForm)
+    Backend: validates → checks duplicate → inserts → returns 201
+
+  READ → GET /employees (any authenticated user)
+    Frontend: useEffect → api.get('/employees') → setEmployees(data)
+    Backend: queries MongoDB → returns list
+
+  UPDATE → PUT /employees/{id} (admin only)
+    Frontend: handleSave() → api.put(`/employees/${id}`, editForm)
+    Backend: validates → checks exists → updates → returns 200
+
+  DELETE → DELETE /employees/{id} (admin only)
+    Frontend: handleDelete(id) → api.delete(`/employees/${id}`)
+    Backend: checks exists → deletes → returns 204
+
+================================================================================
+15. ERROR HANDLING ON THE FRONTEND
+================================================================================
+
+STRATEGY: Try/catch around API calls, display errors to user.
+
+LOGIN ERRORS:
+  catch → setError("Invalid email or password")
+  Displayed in a red error panel above the form.
+
+REGISTER ERRORS:
+  catch → extract err.response.data.detail
+  Could be: "Email already registered" (409)
+  Could be: validation errors (422)
+
+ADD EMPLOYEE ERRORS:
+  - 401 → "Session expired. Please login again."
+  - 409 → "Employee with this employeeID already exists"
+  - 422 → Validation messages joined together
+  - Other → "Failed to add employee"
+
+  The code handles 422 specially because FastAPI returns an ARRAY of errors:
+    detail: [{ msg: "String should match pattern...", loc: ["body", "employeeID"] }]
+  We extract just the "msg" from each and join them.
+
+FETCH ERRORS:
+  - console.error (silent to user, visible in DevTools)
+  - Could be improved with a user-visible error state
+
+================================================================================
+16. TESTING STRATEGY
+================================================================================
+
+TOOLS:
+  - Vitest → test runner (fast, Vite-native)
+  - React Testing Library → renders components, simulates user actions
+  - jsdom → fake browser environment for tests
+  - vi.mock() → replaces real modules with fakes
+
+SETUP FILE (src/assets/setupTests.ts):
+  import '@testing-library/jest-dom/vitest'  // adds .toBeInTheDocument()
+  afterEach(() => {
+      localStorage.clear()    // clean state between tests
+      vi.restoreAllMocks()    // reset all mocks
+  })
+
+TEST PATTERN:
+  1. ARRANGE: Set up mocks, render component
+  2. ACT: Simulate user actions (type, click)
+  3. ASSERT: Check expected outcomes
+
+EXAMPLE — Login Test:
+  // ARRANGE
+  api.post = vi.fn().mockResolvedValue({ data: { access_token: 'fake-jwt' } })
+  render(<AuthProvider><MemoryRouter><Login /></MemoryRouter></AuthProvider>)
+
+  // ACT
+  fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'test@example.com' } })
+  fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'password' } })
+  fireEvent.click(screen.getByRole('button', { name: /login/i }))
+
+  // ASSERT
+  await waitFor(() => {
+      expect(localStorage.getItem('token')).toBe('fake-jwt')
+  })
+
+WHY vi.mock('../api/axios')?
+  - We don't want tests to hit the real backend
+  - vi.mock replaces the real axios with a fake
+  - We control what the fake returns (mockResolvedValue)
+  - Tests are fast, reliable, and don't need a running server
+
+WHY MemoryRouter?
+  - BrowserRouter needs a real browser URL bar
+  - MemoryRouter simulates routing in memory (for tests)
+
+WHY AuthProvider?
+  - Components call useAuth() which needs the context
+  - Without AuthProvider, useAuth() returns null → crash
+
+================================================================================
+17. STYLING APPROACH
+================================================================================
+
+FILE: src/App.css (single CSS file for the entire app)
+
+APPROACH: Class-based styling (no inline styles, no CSS modules)
+
+NAMING CONVENTION:
+  .login-container    → page-level wrapper
+  .form-group         → form field wrapper
+  .btn-submit         → button variant
+  .employees-table    → specific component
+  .employee-status    → element within component
+  .employee-status.active → modifier class
+
+COLOR SCHEME:
+  Primary blue: #056dae (buttons, links, accents)
+  Dark blue: #002d62 (headings, navbar)
+  Red accent: #da291c (heading underlines, hover effects)
+  Background: #f4f7f9 (light grey)
+  Cards: #ffffff (white)
+
+LAYOUT:
+  - body uses flexbox for centering (login page)
+  - Navbar is position: fixed (always visible)
+  - Page containers have margin-top: 80px (below navbar)
+  - Tables use border-collapse for clean borders
+  - Grid layouts for dashboard stats and add form
+
+================================================================================
+18. ENVIRONMENT VARIABLES
+================================================================================
+
+FILE: .env
+
+  VITE_API_BASE_URL=http://localhost:8000
+
+WHY "VITE_" PREFIX?
+  - Vite only exposes env vars that start with VITE_ to the browser
+  - This prevents accidentally exposing secrets
+  - Access via: import.meta.env.VITE_API_BASE_URL
+
+WHEN IS IT READ?
+  - At BUILD TIME (not runtime)
+  - Changing .env requires restarting the dev server
+  - In production, you'd set this to your real API URL
+
+================================================================================
+19. BUILD & DEV COMMANDS
+================================================================================
+
+  npm run dev        → Start Vite dev server (hot reload, fast)
+  npm run build      → Compile TypeScript + bundle for production
+  npm run test       → Run all tests once
+  npm run test:watch → Run tests, re-run on file changes
+  npm run coverage   → Run tests with code coverage report
+  npm run lint       → Check code style with ESLint
+
+DEV SERVER:
+  - Runs on http://localhost:5173 (or next available port)
+  - Hot Module Replacement (HMR): edit code → see changes instantly
+  - No page reload needed
+
+BUILD:
+  - TypeScript compiled to JavaScript
+  - All files bundled into optimized chunks
+  - Output in dist/ folder
+  - Ready to deploy to any static hosting
+
+================================================================================
+PUTTING IT ALL TOGETHER — THE BIG PICTURE
+================================================================================
+
+  User opens browser → http://localhost:5173
+       ↓
+  main.tsx renders App.tsx
+       ↓
+  AuthProvider checks localStorage for token
+       ↓
+  No token? → Route "/" redirects to "/login"
+       ↓
+  Login page renders (form with email + password)
+       ↓
+  User submits → api.post('/auth/login') → backend validates
+       ↓
+  Token received → saved to localStorage + AuthContext
+       ↓
+  navigate('/employees') → ProtectedRoutes checks token → PASS
+       ↓
+  EmployeesList renders → useEffect → api.get('/employees')
+       ↓
+  Axios interceptor adds Bearer token → backend verifies → returns data
+       ↓
+  Table renders with employee data
+       ↓
+  If admin: sees Add/Edit/Delete buttons
+  If user: sees read-only table
+       ↓
+  Navbar links allow navigation to Dashboard, Reports, Profile
+       ↓
+  Logout button → clears token → redirects to /login
+
+================================================================================
+END OF FRONTEND GUIDE
+================================================================================

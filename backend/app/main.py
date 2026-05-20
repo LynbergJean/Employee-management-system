@@ -4,8 +4,10 @@ from app.routes.health import router as health_router
 from app.routes.employees import router as employees_router
 from app.routes.auth import router as auth_router
 from app.core.settings import settings
+from app.core.rate_limiter import rate_limit_middleware
 from app.db.mongo_db import ensure_indexes, close_client
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -23,6 +25,7 @@ async def lifespan(app: FastAPI):
 def create_app():
     app = FastAPI(lifespan=lifespan)
     app.state.settings = settings
+    app.add_middleware(BaseHTTPMiddleware, dispatch=rate_limit_middleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
