@@ -2,12 +2,27 @@ frontend/node_modules/
 frontend/.vscode/
 frontend/.idea/
 frontend/dist/
-frontend.env
-
+frontend/.env
+frontend/coverage/
 
 backend/.vscode/
 backend/.idea/
 backend/.env
-backend/dist/
-backend/dist-ssr/
 backend/__pycache__/
+backend/venv/
+backend/ven/
+backend/.pytest_cache/
+backend/htmlcov/
+backend/.coverage
+
+# Root level
+venv/
+.vscode/
+.DS_Store
+*.pyc
+*.pyo
+*.env.local
+
+*.txt
+*.log
+backend/*.txt

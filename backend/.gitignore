@@ -1,9 +1,9 @@
 venv/
+ven/
 __pycache__/
-*.pyc 
+*.pyc
 .env
 .vscode/
-tests/
 .idea/
 .coverage
 htmlcov/
