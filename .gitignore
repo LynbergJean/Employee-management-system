@@ -42,3 +42,7 @@ terraform/.terraform/
 terraform/*.tfstate
 terraform/*.tfstate.backup
 terraform/*.pem
+terraform/lambda.zip
+
+# Lambda package
+backend/lambda_package/
