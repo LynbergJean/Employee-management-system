@@ -26,3 +26,19 @@ venv/
 *.txt
 *.log
 backend/*.txt
+
+terraform/terraform.tfvars
+terraform/terraform.tfstate
+terraform/terraform.tfstate.backup
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+terraform/.vscode
+terraform/.idea
+terraform/*.tfvars
+
+
+# Terraform
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.backup
+terraform/*.pem

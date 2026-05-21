@@ -1,5 +1,7 @@
 from contextlib import asynccontextmanager
+import os
 from fastapi import FastAPI
+from mangum import Mangum
 from app.routes.health import router as health_router
 from app.routes.employees import router as employees_router
 from app.routes.auth import router as auth_router
@@ -26,9 +28,10 @@ def create_app():
     app = FastAPI(lifespan=lifespan)
     app.state.settings = settings
     app.add_middleware(BaseHTTPMiddleware, dispatch=rate_limit_middleware)
+    allowed_origins = os.environ.get("ALLOWED_ORIGINS", "*").split(",")
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=allowed_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -40,3 +43,4 @@ def create_app():
     return app
 
 app = create_app()
+handler = Mangum(app, lifespan="off")
