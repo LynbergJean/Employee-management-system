@@ -18,6 +18,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
 def create_access_token(user_id: str, role: str) -> str:
+    #sub is the subject and in this case it is the email of the user, role is the role of the user and exp is the expiration time of the token
     payload = {"sub": user_id,
                 "role": role,
                 "exp": datetime.datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),

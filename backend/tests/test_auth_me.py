@@ -1,6 +1,6 @@
 import pytest
 
-VALID_USER = {"email":"test@example.com", "password":"password123"}
+VALID_USER = {"name": "Test User", "email":"test@example.com", "password":"password123"}
 
 @pytest.fixture
 def auth_token(client):

@@ -9,11 +9,19 @@ from fastapi.testclient import TestClient
 from mongomock_motor import AsyncMongoMockClient
 from app.main import app
 from app.core.settings import settings
+from app.core.rate_limiter import reset_rate_limits
 from app.dependencies import get_employee_db
 
 
 ADMIN_USER = {"name": "Admin User", "email": "admin@test.com", "password": "adminpass123"}
 REGULAR_USER = {"name": "Regular User", "email": "user@test.com", "password": "userpass123"}
+
+
+@pytest.fixture(autouse=True)
+def clear_rate_limits():
+    reset_rate_limits()
+    yield
+    reset_rate_limits()
 
 
 @pytest.fixture()

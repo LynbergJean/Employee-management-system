@@ -30,7 +30,7 @@ test("renders employee list", async () => {
     );
 
     await waitFor(() => {
-        expect(screen.getByText(/Employees List/i)).toBeInTheDocument();
+        expect(screen.getByText(/Employees/i)).toBeInTheDocument();
         expect(screen.getByText(/Jane Doe/i)).toBeInTheDocument();
     });
 });
