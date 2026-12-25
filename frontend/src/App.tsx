@@ -1,44 +1,94 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AnimatePresence } from 'framer-motion';
-import './App.css';
-import { ProtectedRoutes } from './components/ProtectedRoutes';
-import { AuthProvider } from './context/AuthContext';
-import { ThemeProvider } from './context/ThemeContext';
-import EmployeesList from './pages/EmployeesList';
-import { Login } from './pages/login';
-import { Register } from './pages/Register';
-import { MyProfile } from './pages/MyProfile';
-import { Dashboard } from './pages/Dashboard';
-import { Reports } from './pages/Reports';
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Toaster } from "sonner";
+import { AuthProvider } from "@/context/AuthContext";
+import { ThemeProvider, useTheme } from "@/context/ThemeContext";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { AppShell } from "@/components/layout/AppShell";
+import { ProtectedRoute, PublicOnlyRoute } from "@/components/layout/ProtectedRoute";
+import { Login } from "@/pages/Login";
+import { Register } from "@/pages/Register";
+import { People } from "@/pages/People";
+import { Profile } from "@/pages/Profile";
+import { NotFound } from "@/pages/NotFound";
 
-function AnimatedRoutes() {
-  const location = useLocation();
+// Chart-heavy pages load on demand, so sign-in stays light.
+const Overview = lazy(() => import("@/pages/Overview").then((m) => ({ default: m.Overview })));
+const Reports = lazy(() => import("@/pages/Reports").then((m) => ({ default: m.Reports })));
 
+export function makeQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        retry: (count, err: unknown) => {
+          const status = (err as { response?: { status?: number } })?.response?.status;
+          return status !== undefined && status < 500 ? false : count < 2;
+        },
+      },
+    },
+  });
+}
+
+function ThemedToaster() {
+  const { theme } = useTheme();
   return (
-    <AnimatePresence mode="wait">
-      <Routes location={location} key={location.pathname}>
-        <Route path="/" element={<Navigate to="/login" replace />} />
+    <Toaster
+      theme={theme}
+      position="bottom-right"
+      closeButton
+      toastOptions={{
+        classNames: {
+          toast: "!rounded-xl !border-line !bg-surface !text-ink !shadow-lg !font-sans",
+          description: "!text-ink-2",
+          actionButton: "!bg-ink !text-bg !rounded-lg !font-medium",
+        },
+      }}
+    />
+  );
+}
+
+const Fallback = () => <div className="skeleton h-64 w-full" aria-busy="true" />;
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route element={<PublicOnlyRoute />}>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route path="/employees" element={<ProtectedRoutes><EmployeesList /></ProtectedRoutes>} />
-        <Route path="/profile" element={<ProtectedRoutes><MyProfile /></ProtectedRoutes>} />
-        <Route path="/dashboard" element={<ProtectedRoutes><Dashboard /></ProtectedRoutes>} />
-        <Route path="/reports" element={<ProtectedRoutes><Reports /></ProtectedRoutes>} />
-      </Routes>
-    </AnimatePresence>
+      </Route>
+      <Route element={<ProtectedRoute />}>
+        <Route element={<AppShell />}>
+          <Route index element={<Suspense fallback={<Fallback />}><Overview /></Suspense>} />
+          <Route path="people" element={<People />} />
+          <Route path="reports" element={<Suspense fallback={<Fallback />}><Reports /></Suspense>} />
+          <Route path="profile" element={<Profile />} />
+          {/* Old URLs keep working. */}
+          <Route path="dashboard" element={<Navigate to="/" replace />} />
+          <Route path="employees" element={<Navigate to="/people" replace />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Route>
+    </Routes>
   );
 }
 
-function App() {
+const queryClient = makeQueryClient();
+
+export default function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <AnimatedRoutes />
-        </BrowserRouter>
-      </AuthProvider>
-    </ThemeProvider>
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <AuthProvider>
+          <TooltipProvider delayDuration={300}>
+            <BrowserRouter>
+              <AppRoutes />
+            </BrowserRouter>
+            <ThemedToaster />
+          </TooltipProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </QueryClientProvider>
   );
 }
-
-export default App;

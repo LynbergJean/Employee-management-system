@@ -1,151 +1,132 @@
-import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
-import api from '../api/axios';
-import { useTheme } from "../context/ThemeContext";
-import { PageTransition } from "../components/PageTransition";
+import { useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Check } from "lucide-react";
+import { toast } from "sonner";
+import api, { parseApiError } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
+import { cn } from "@/lib/utils";
+import { AuthLayout } from "@/components/layout/AuthLayout";
+import { Button } from "@/components/ui/button";
+import { Field, Input, PasswordInput } from "@/components/ui/input";
+
+function strength(pw: string) {
+  let score = 0;
+  if (pw.length >= 6) score++;
+  if (pw.length >= 10) score++;
+  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++;
+  if (/\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)) score++;
+  return score;
+}
+const LABELS = ["Too short", "Weak", "Okay", "Good", "Strong"];
+const COLORS = ["bg-bad", "bg-bad", "bg-warn", "bg-good", "bg-good"];
 
 export function Register() {
-    const [name, setName] = useState("");
-    const [email, setEmail] = useState("");
-    const [password, setPassword] = useState("");
-    const [confirmPassword, setConfirmPassword] = useState("");
-    const [showPassword, setShowPassword] = useState(false);
-    const [error, setError] = useState("");
-    const [loading, setLoading] = useState(false);
-    const { theme, toggleTheme } = useTheme();
-    const navigate = useNavigate();
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const [form, setForm] = useState({ name: "", email: "", password: "", confirm: "" });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const score = useMemo(() => strength(form.password), [form.password]);
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+    setErrors((er) => ({ ...er, [k]: "" }));
+  };
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setError("");
-        if (password !== confirmPassword) {
-            setError("Passwords do not match");
-            return;
-        }
-        setLoading(true);
-        try {
-            await api.post('/auth/register', { name, email, password });
-            navigate('/login');
-        } catch (err: any) {
-            const detail = err.response?.data?.detail;
-            if (detail) {
-                setError(typeof detail === 'string' ? detail : JSON.stringify(detail));
-            } else {
-                setError("Registration failed");
-            }
-        } finally {
-            setLoading(false);
-        }
-    };
+  const validate = () => {
+    const er: Record<string, string> = {};
+    if (form.name.trim().length < 2) er.name = "Use at least 2 characters";
+    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) er.email = "Enter a valid email address";
+    if (form.password.length < 6) er.password = "Use at least 6 characters";
+    if (form.confirm !== form.password) er.confirm = "Passwords don't match";
+    setErrors(er);
+    return Object.keys(er).length === 0;
+  };
 
-    return (
-        <PageTransition>
-            <div className="auth-page">
-                <div className="auth-branding">
-                    <h1 className="auth-app-name">EMS</h1>
-                    <p className="auth-tagline">Employee Management System</p>
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError("");
+    if (!validate()) return;
+    setLoading(true);
+    const creds = { email: form.email.trim(), password: form.password };
+    try {
+      await api.post("/auth/register", { name: form.name.trim(), ...creds });
+    } catch (err) {
+      const p = parseApiError(err, "Couldn't create the account.");
+      if (p.status === 409) setErrors({ email: "An account with this email already exists." });
+      else if (Object.keys(p.fields).length) setErrors(p.fields);
+      else setFormError(p.message);
+      setLoading(false);
+      return;
+    }
+    // Account created: sign straight in instead of making them type it all again.
+    try {
+      const { data } = await api.post("/auth/login", creds);
+      login(data.access_token);
+      toast.success(`Welcome to EMS, ${form.name.trim().split(" ")[0]}`);
+      navigate("/", { replace: true });
+    } catch {
+      toast.success("Account created. Please sign in.");
+      navigate("/login");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <AuthLayout quote={<>Every person,<br /><em className="text-[#ff6a33]">accounted for.</em></>}>
+      <h2 className="display text-[44px] text-ink">Create an account</h2>
+      <p className="mt-2 text-[15px] text-ink-2">New accounts can view the directory. Admins can make changes.</p>
+
+      {formError && (
+        <div role="alert" className="mt-6 rounded-xl border border-bad/30 bg-bad-soft px-3.5 py-3 text-sm text-bad">
+          {formError}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="mt-8 space-y-4" noValidate>
+        <Field label="Full name" error={errors.name}>
+          {(p) => <Input {...p} autoComplete="name" placeholder="Jane Doe" value={form.name} onChange={set("name")} autoFocus />}
+        </Field>
+        <Field label="Work email" error={errors.email}>
+          {(p) => <Input {...p} type="email" autoComplete="email" placeholder="you@company.com" value={form.email} onChange={set("email")} />}
+        </Field>
+        <Field label="Password" error={errors.password}>
+          {(p) => (
+            <div>
+              <PasswordInput {...p} autoComplete="new-password" placeholder="At least 6 characters" value={form.password} onChange={set("password")} />
+              {form.password && (
+                <div className="mt-2 flex items-center gap-3">
+                  <div className="flex flex-1 gap-1" aria-hidden>
+                    {[0, 1, 2, 3].map((i) => (
+                      <div key={i} className={cn("h-1 flex-1 rounded-full bg-surface-3 transition-colors", i < score && COLORS[score])} />
+                    ))}
+                  </div>
+                  <span className="w-16 text-right text-xs text-ink-3">{LABELS[score]}</span>
                 </div>
-                <div className="login-container">
-                    <div className="auth-header">
-                        <h2>Create account</h2>
-                        <button className="btn-theme-toggle" onClick={toggleTheme} aria-label="Toggle theme">
-                            {theme === "light" ? (
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-                                </svg>
-                            ) : (
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <circle cx="12" cy="12" r="5"/>
-                                    <line x1="12" y1="1" x2="12" y2="3"/>
-                                    <line x1="12" y1="21" x2="12" y2="23"/>
-                                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
-                                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
-                                    <line x1="1" y1="12" x2="3" y2="12"/>
-                                    <line x1="21" y1="12" x2="23" y2="12"/>
-                                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
-                                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-                                </svg>
-                            )}
-                        </button>
-                    </div>
-                    {error && <div className="vibrant-error-panel">{error}</div>}
-                    <form onSubmit={handleSubmit}>
-                        <div className="form-group">
-                            <label htmlFor="name">Full Name</label>
-                            <input
-                                id="name"
-                                type="text"
-                                placeholder="Jane Doe"
-                                value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                required
-                            />
-                        </div>
-                        <div className="form-group">
-                            <label htmlFor="email">Email</label>
-                            <input
-                                id="email"
-                                type="email"
-                                placeholder="you@company.com"
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                required
-                            />
-                        </div>
-                        <div className="form-group">
-                            <label htmlFor="password">Password</label>
-                            <div className="input-with-toggle">
-                                <input
-                                    id="password"
-                                    type={showPassword ? "text" : "password"}
-                                    placeholder="Min 6 characters"
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                    required
-                                />
-                                <button
-                                    type="button"
-                                    className="btn-toggle-password"
-                                    onClick={() => setShowPassword(!showPassword)}
-                                    aria-label="Toggle password visibility"
-                                >
-                                    {showPassword ? (
-                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
-                                            <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
-                                            <line x1="1" y1="1" x2="23" y2="23"/>
-                                        </svg>
-                                    ) : (
-                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                                            <circle cx="12" cy="12" r="3"/>
-                                        </svg>
-                                    )}
-                                </button>
-                            </div>
-                        </div>
-                        <div className="form-group">
-                            <label htmlFor="confirmPassword">Confirm Password</label>
-                            <div className="input-with-toggle">
-                                <input
-                                    id="confirmPassword"
-                                    type={showPassword ? "text" : "password"}
-                                    placeholder="Re-enter password"
-                                    value={confirmPassword}
-                                    onChange={(e) => setConfirmPassword(e.target.value)}
-                                    required
-                                />
-                            </div>
-                        </div>
-                        <button className="btn-submit" type="submit" disabled={loading}>
-                            {loading ? "Creating..." : "Create account"}
-                        </button>
-                    </form>
-                    <div className="login-footer">
-                        Already have an account? <Link to="/login">Sign in</Link>
-                    </div>
-                </div>
+              )}
             </div>
-        </PageTransition>
-    );
+          )}
+        </Field>
+        <Field label="Confirm password" error={errors.confirm}>
+          {(p) => (
+            <div className="relative">
+              <Input {...p} type="password" autoComplete="new-password" placeholder="Type it again" value={form.confirm} onChange={set("confirm")} />
+              {form.confirm && form.confirm === form.password && <Check className="absolute top-1/2 right-3 size-4 -translate-y-1/2 text-good" aria-label="Passwords match" />}
+            </div>
+          )}
+        </Field>
+        <Button type="submit" variant="primary" size="lg" className="w-full" loading={loading}>
+          Create account
+        </Button>
+      </form>
+
+      <p className="mt-8 text-center text-sm text-ink-2">
+        Already have an account?{" "}
+        <Link to="/login" className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-accent">
+          Sign in
+        </Link>
+      </p>
+    </AuthLayout>
+  );
 }

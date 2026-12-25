@@ -1,38 +1,60 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
-type Theme = "light" | "dark";
+export type ThemePreference = "light" | "dark" | "system";
+type Resolved = "light" | "dark";
 
-interface ThemeContextType {
-    theme: Theme;
-    toggleTheme: () => void;
+interface ThemeContextValue {
+  preference: ThemePreference;
+  theme: Resolved;
+  setPreference: (p: ThemePreference) => void;
+  toggleTheme: () => void;
 }
 
-const ThemeContext = createContext<ThemeContextType>({
-    theme: "light",
-    toggleTheme: () => {},
-});
+const ThemeContext = createContext<ThemeContextValue | null>(null);
+const media = () => window.matchMedia("(prefers-color-scheme: dark)");
+
+function resolve(p: ThemePreference): Resolved {
+  if (p === "system") return media().matches ? "dark" : "light";
+  return p;
+}
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-    const [theme, setTheme] = useState<Theme>(() => {
-        const saved = localStorage.getItem("theme");
-        if (saved === "dark" || saved === "light") return saved;
-        return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    });
+  const [preference, setPref] = useState<ThemePreference>(() => {
+    const saved = localStorage.getItem("theme");
+    return saved === "light" || saved === "dark" || saved === "system" ? saved : "system";
+  });
+  const [theme, setTheme] = useState<Resolved>(() => resolve(preference));
 
-    useEffect(() => {
-        document.documentElement.setAttribute("data-theme", theme);
-        localStorage.setItem("theme", theme);
-    }, [theme]);
+  useEffect(() => {
+    const apply = () => setTheme(resolve(preference));
+    apply();
+    localStorage.setItem("theme", preference);
+    if (preference !== "system") return;
+    const m = media();
+    m.addEventListener("change", apply);
+    return () => m.removeEventListener("change", apply);
+  }, [preference]);
 
-    const toggleTheme = () => {
-        setTheme((prev) => (prev === "light" ? "dark" : "light"));
-    };
+  useEffect(() => {
+    const root = document.documentElement;
+    // Suppress transitions for one frame so the swap is instant, not smeared.
+    root.classList.add("[&_*]:!transition-none");
+    root.setAttribute("data-theme", theme);
+    const id = requestAnimationFrame(() => root.classList.remove("[&_*]:!transition-none"));
+    return () => cancelAnimationFrame(id);
+  }, [theme]);
 
-    return (
-        <ThemeContext.Provider value={{ theme, toggleTheme }}>
-            {children}
-        </ThemeContext.Provider>
-    );
+  const toggleTheme = useCallback(() => setPref(theme === "dark" ? "light" : "dark"), [theme]);
+
+  return (
+    <ThemeContext.Provider value={{ preference, theme, setPreference: setPref, toggleTheme }}>
+      {children}
+    </ThemeContext.Provider>
+  );
 }
 
-export const useTheme = () => useContext(ThemeContext);
+export function useTheme() {
+  const ctx = useContext(ThemeContext);
+  if (!ctx) throw new Error("useTheme must be used inside <ThemeProvider>");
+  return ctx;
+}
