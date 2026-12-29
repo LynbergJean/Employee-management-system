@@ -144,19 +144,45 @@ frontend/
 ## Environment Variables
 
 ### Backend (.env)
+
+Copy `backend/.env.example` to `backend/.env`, then set `JWT_SECRET_KEY` to your own random value:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
 ```
 APP_ENV=development
 APP_NAME=Employee Management System
 MONGO_URL=mongodb://localhost:27017
 DB_NAME=ems_db
 MONGO_TEST_DB_NAME=ems_test_db
-SECRET_KEY=my-secret-key
+JWT_SECRET_KEY=<your own random value, at least 32 characters>
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
-BCRYPT_ROUNDS=4
+BCRYPT_ROUNDS=12
 ```
+
+`JWT_SECRET_KEY` signs every login token, so anyone who knows it can sign in as any user.
+The backend won't start without one, or with a placeholder or a key under 32 characters.
+Never commit it, and use a different value for every deployment.
 
 ### Frontend (.env)
 ```
 VITE_API_BASE_URL=http://localhost:8000
 ```
+
+## Deploying to AWS
+
+The `terraform/` folder deploys the backend to Lambda, with MongoDB on EC2.
+
+```bash
+make lambda                     # builds terraform/lambda.zip from the current code
+cd terraform
+terraform apply \
+  -var "jwt_secret_key=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" \
+  -var "mongo_password=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+```
+
+Use two different values: one signs login tokens, the other is the database password.
+Terraform keeps them in its state file, so keep `terraform.tfstate` private.
