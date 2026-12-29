@@ -34,6 +34,23 @@ variable "jwt_secret_key" {
   description = "secret key for signing jwt tokens - keep this strong and private"
   type = string
   sensitive = true
+
+  validation {
+    condition     = length(var.jwt_secret_key) >= 32 && lower(var.jwt_secret_key) != "my-secret-key"
+    error_message = "jwt_secret_key must be a random value of at least 32 characters. Make one with: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+  }
+}
+
+variable "mongo_password" {
+  description = "password for the emsadmin MongoDB user - must differ from jwt_secret_key"
+  type = string
+  sensitive = true
+
+  validation {
+    # Letters, digits, - and _ only: it is placed inside a shell script and a connection URL
+    condition     = can(regex("^[A-Za-z0-9_-]{24,}$", var.mongo_password))
+    error_message = "mongo_password must be at least 24 characters of letters, digits, - and _. Make one with: python -c \"import secrets; print(secrets.token_urlsafe(32))\""
+  }
 }
 
 variable "db_name" {
@@ -55,7 +72,7 @@ variable "access_token_expire_minutes" {
 }
 
 variable "bcrypt_rounds" {
-  description = "Number of bcrypt hashing rounds"
+  description = "Number of bcrypt hashing rounds (12 is the usual production cost)"
   type = number
-  default = 4
+  default = 12
 }

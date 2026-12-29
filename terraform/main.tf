@@ -255,7 +255,7 @@ resource "aws_instance" "mongodb" {
     systemctl enable mongod
     systemctl start mongod
     sleep 5
-    mongosh admin --eval 'db.createUser({user:"emsadmin",pwd:"${var.jwt_secret_key}",roles:[{role:"readWrite",db:"ems_db"}]})'
+    mongosh admin --eval 'db.createUser({user:"emsadmin",pwd:"${var.mongo_password}",roles:[{role:"readWrite",db:"ems_db"}]})'
     sed -i '/^#security:/s/^#//' /etc/mongod.conf
     echo -e "security:\n  authorization: enabled" >> /etc/mongod.conf
     systemctl restart mongod
@@ -275,6 +275,8 @@ resource "aws_lambda_function" "api" {
   handler       = "app.main.handler"
   runtime       = "python3.11"
   filename      = "lambda.zip"
+  # Redeploy the code whenever the zip changes (build it with `make lambda`)
+  source_code_hash = filebase64sha256("lambda.zip")
   timeout       = 30
   memory_size   = 128
 
@@ -282,10 +284,9 @@ resource "aws_lambda_function" "api" {
     variables = {
       APP_ENV                        = "production"
       APP_NAME                       = "Employee Management System"
-      MONGO_URL                      = "mongodb://emsadmin:${var.jwt_secret_key}@${aws_instance.mongodb.private_ip}:27017/ems_db?authSource=admin"
+      MONGO_URL                      = "mongodb://emsadmin:${var.mongo_password}@${aws_instance.mongodb.private_ip}:27017/ems_db?authSource=admin"
       DB_NAME                        = var.db_name
       MONGO_TEST_DB_NAME             = "ems_test_db"
-      SECRET_KEY                     = var.jwt_secret_key
       JWT_SECRET_KEY                 = var.jwt_secret_key
       ALGORITHM                      = var.algorithm
       ACCESS_TOKEN_EXPIRE_MINUTES    = tostring(var.access_token_expire_minutes)

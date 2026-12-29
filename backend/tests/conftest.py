@@ -1,7 +1,7 @@
 import os
 #this should be present to ensure settings are loaded before any imports that rely on them  
 os.environ.setdefault("BCRYPT_ROUNDS","4")
-os.environ.setdefault("JWT_SECRET_KEY","MY-SECRET-KEY") 
+os.environ.setdefault("JWT_SECRET_KEY", "test-only-jwt-key-not-used-anywhere-else-0123456789")
 
 import pytest
 import asyncio
