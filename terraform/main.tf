@@ -256,7 +256,6 @@ resource "aws_instance" "mongodb" {
     systemctl start mongod
     sleep 5
     mongosh admin --eval 'db.createUser({user:"emsadmin",pwd:"${var.mongo_password}",roles:[{role:"readWrite",db:"ems_db"}]})'
-    sed -i '/^#security:/s/^#//' /etc/mongod.conf
     echo -e "security:\n  authorization: enabled" >> /etc/mongod.conf
     systemctl restart mongod
   EOF

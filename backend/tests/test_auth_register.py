@@ -19,7 +19,7 @@ def test_register_stores_hashed_password_in_db(client,test_db):
     assert response.status_code == 201
 
     #test the db for the registered user
-    stored_user = asyncio.get_event_loop().run_until_complete(
+    stored_user = asyncio.run(
         test_db.users.find_one({"email": VALID_USER["email"]})
     )
     assert stored_user is not None
@@ -42,10 +42,10 @@ def test_users_collection_has_unique_index_on_email(client, test_db):
     import asyncio
     # Register a user to ensure collection exists
     client.post("/auth/register", json=VALID_USER)
-    asyncio.get_event_loop().run_until_complete(
+    asyncio.run(
         test_db["users"].create_index("email", unique=True)
     )
-    indexes = asyncio.get_event_loop().run_until_complete(
+    indexes = asyncio.run(
         test_db["users"].index_information()
     )
     found = False
@@ -63,11 +63,11 @@ def test_register_duplicate_email_rejected_by_db_index(client, test_db):
     # Register a user via API
     client.post("/auth/register", json=VALID_USER)
     # Create unique index
-    asyncio.get_event_loop().run_until_complete(
+    asyncio.run(
         test_db["users"].create_index("email", unique=True)
     )
     # Attempt to insert duplicate directly into DB
     with pytest.raises(DuplicateKeyError):
-        asyncio.get_event_loop().run_until_complete(
+        asyncio.run(
             test_db["users"].insert_one({"email": VALID_USER["email"], "hashed_password": "x", "role": "user", "name": "test", "activity_logs": []})
         )
