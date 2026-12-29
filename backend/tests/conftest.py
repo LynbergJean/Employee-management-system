@@ -46,7 +46,7 @@ def auth_admin_token(client, test_db):
     # register
     client.post("/auth/register", json=ADMIN_USER)
     # promote to admin directly in test_db
-    asyncio.get_event_loop().run_until_complete(
+    asyncio.run(
         test_db.users.update_one({"email": ADMIN_USER["email"]}, {"$set": {"role": "admin"}})
     )
     # login to get token with admin role

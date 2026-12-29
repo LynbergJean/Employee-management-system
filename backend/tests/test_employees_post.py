@@ -101,11 +101,11 @@ def test_create_employee_duplicate_rejected_by_db_index(admin_client, test_db):
     admin_client.post("/employees", json=VALID_EMPLOYEE)
     # Attempt to insert duplicate directly into DB, bypassing controller logic
     from pymongo.errors import DuplicateKeyError
-    asyncio.get_event_loop().run_until_complete(
+    asyncio.run(
         test_db["employees"].create_index("employeeID", unique=True)
     )
     with pytest.raises(DuplicateKeyError):
-        asyncio.get_event_loop().run_until_complete(
+        asyncio.run(
             test_db["employees"].insert_one({**VALID_EMPLOYEE, "createdAt": "2025-01-01"})
         )
 
@@ -115,10 +115,10 @@ def test_employees_collection_has_unique_index_on_employeeId(admin_client, test_
     import asyncio
     # Trigger index creation by creating an employee
     admin_client.post("/employees", json=VALID_EMPLOYEE)
-    asyncio.get_event_loop().run_until_complete(
+    asyncio.run(
         test_db["employees"].create_index("employeeID", unique=True)
     )
-    indexes = asyncio.get_event_loop().run_until_complete(
+    indexes = asyncio.run(
         test_db["employees"].index_information()
     )
     # Find the index on employeeID
