@@ -1,0 +1,50 @@
+# EMS on a shared Docker host. Only ems-web joins the other project's network,
+# and no service name matches one of its services, so its DNS names stay its own.
+name: ems
+
+services:
+  ems-mongo:
+    image: mongo:7.0
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: emsadmin
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?run make_env first}
+    volumes:
+      - ems-mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 512m
+    restart: unless-stopped
+    networks: [ems]
+
+  ems-api:
+    image: ems-api:latest
+    env_file: .env
+    depends_on:
+      ems-mongo:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: unless-stopped
+    networks: [ems]
+
+  ems-web:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./dist:/usr/share/nginx/html:ro
+    depends_on: [ems-api]
+    mem_limit: 64m
+    restart: unless-stopped
+    networks: [ems, edge]
+
+volumes:
+  ems-mongo-data:
+
+networks:
+  ems: {}
+  edge:
+    external: true
+    name: queryproof_default
