@@ -1,6 +1,6 @@
 # Employee Management System (EMS)
 
-An employee directory with sign-in and two roles. Admins can add, edit and delete people. Everyone else can look but not touch. The backend is FastAPI and MongoDB, and the frontend is React with TypeScript.
+An employee directory where every sign-up gets its own private workspace. The person who signs up can do everything. They create logins for their team and choose what each person is allowed to do. The backend is FastAPI and MongoDB, and the frontend is React with TypeScript.
 
 It's live at https://ems.13-219-149-188.sslip.io.
 
@@ -27,15 +27,17 @@ It's live at https://ems.13-219-149-188.sslip.io.
 ## Features
 
 - **Sign-in:** register, log in and get a JWT that lasts 30 minutes.
-- **Two roles:** admins can create, edit and delete employees. Users can only read.
+- **Workspaces:** each sign-up gets a private workspace. Nobody outside it can see or change its people or logins.
+- **Logins and permissions:** admins create logins with an email and password, then switch five permissions on or off for each person: View, Add, Edit, Delete and Manage logins. Changes apply on the next request, even to someone already signed in.
+- **Guard rails:** nobody can change their own permissions, touch the workspace owner, or give out a permission they don't have.
 - **Employees:** add, view, edit and delete records.
 - **Overview:** totals, active and inactive counts, and a breakdown by department.
 - **Reports:** charts of employees by department.
-- **Profile:** your account details and activity log.
+- **Profile:** your account details, your permissions and an activity log.
 - **Rate limits:** 5 login attempts and 3 sign-ups per minute from each IP address.
 - **Search and filters:** find people by name or department, right in the browser.
 - **Validation:** Pydantic checks ID formats, email addresses and minimum lengths.
-- **No duplicates:** unique indexes on employee ID and user email.
+- **No duplicates:** employee IDs are unique within a workspace, and login emails are unique everywhere.
 
 ## Prerequisites
 
@@ -106,15 +108,21 @@ make fe-test-cov
 
 | Method | Endpoint | Access | Description |
 |--------|----------|--------|-------------|
-| POST | /auth/register | Public | Register new user |
-| POST | /auth/login | Public | Login, get JWT token |
-| GET | /auth/me | Authenticated | Get current user profile |
+| POST | /auth/register | Public | Sign up and get a new workspace with every permission |
+| POST | /auth/login | Public | Log in and get a JWT |
+| GET | /auth/me | Signed in | Your profile, permissions and workspace |
 | GET | /health | Public | Health check |
-| GET | /employees | Authenticated | List all employees |
-| GET | /employees/{id} | Authenticated | Get employee by ID |
-| POST | /employees | Admin only | Create employee |
-| PUT | /employees/{id} | Admin only | Update employee |
-| DELETE | /employees/{id} | Admin only | Delete employee |
+| GET | /employees | View | List the people in your workspace |
+| GET | /employees/{id} | View | Get one person |
+| POST | /employees | Add | Add a person |
+| PUT | /employees/{id} | Edit | Update a person |
+| DELETE | /employees/{id} | Delete | Remove a person |
+| GET | /users | Manage logins | List the logins in your workspace |
+| POST | /users | Manage logins | Create a login with a password and permissions |
+| PUT | /users/{email}/permissions | Manage logins | Replace someone's permissions |
+| DELETE | /users/{email} | Manage logins | Remove a login |
+
+Records made before workspaces existed are moved into one "Shared workspace" the first time the API starts. Old admins get every permission there, and old users get View.
 
 ## Architecture
 
@@ -138,7 +146,7 @@ frontend/
 │   ├── context/       # Auth and theme state
 │   ├── hooks/         # Small shared hooks
 │   ├── lib/           # Axios client, queries, session handling, types
-│   ├── pages/         # Login, Register, Overview, People, Profile, Reports
+│   ├── pages/         # Login, Register, Overview, People, Team, Profile, Reports
 │   ├── tests/
 │   ├── App.tsx        # Routes
 │   └── main.tsx       # Entry point

@@ -17,16 +17,17 @@ def hash_password(password: str) -> str:
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
-def create_access_token(user_id: str, role: str) -> str:
-    #sub is the subject and in this case it is the email of the user, role is the role of the user and exp is the expiration time of the token
-    payload = {"sub": user_id,
-                "role": role,
-                "exp": datetime.datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
-                "iat": datetime.datetime.now(timezone.utc)
-                
-                }
-    token = jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.ALGORITHM)
-    return token
+def create_access_token(email: str) -> str:
+    # sub is the user's email. Permissions are not in the token on purpose:
+    # they're read from the database on every request, so a change applies
+    # right away instead of when the token runs out.
+    now = datetime.datetime.now(timezone.utc)
+    payload = {
+        "sub": email,
+        "exp": now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
+        "iat": now,
+    }
+    return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
 def decode_access_token(token: str) -> dict:

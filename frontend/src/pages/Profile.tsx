@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, KeyRound, LogIn, Monitor, Moon, ShieldCheck, Sun, UserPlus, Activity } from "lucide-react";
+import { Copy, KeyRound, LogIn, Monitor, Moon, ShieldCheck, Sun, UserPlus, Activity, UserMinus, SlidersHorizontal, Check, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme, type ThemePreference } from "@/context/ThemeContext";
@@ -8,6 +8,7 @@ import { parseApiError } from "@/lib/api";
 import { countdown, formatDateTime, timeAgo } from "@/lib/format";
 import { useMe } from "@/lib/queries";
 import { titleCase } from "@/lib/utils";
+import { PERMISSIONS } from "@/lib/types";
 import { PageHeader } from "@/components/layout/AppShell";
 import { useAppActions } from "@/components/layout/AppActions";
 import { Avatar } from "@/components/ui/avatar";
@@ -18,10 +19,17 @@ import { Kbd, modKey } from "@/components/ui/kbd";
 import { Segmented } from "@/components/ui/segmented";
 import { copy } from "@/components/employees/EmployeeDrawer";
 
-const ACTION_ICON: Record<string, React.ComponentType<{ className?: string }>> = { register: UserPlus, login: LogIn };
+const ACTION_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
+  register: UserPlus,
+  login: LogIn,
+  account_created: UserPlus,
+  user_created: UserPlus,
+  user_removed: UserMinus,
+  permissions_changed: SlidersHorizontal,
+};
 
 export function Profile() {
-  const { email, claims, logout, isAdmin } = useAuth();
+  const { email, claims, logout, can } = useAuth();
   const { data: me, isLoading, isError, error } = useMe();
   const { preference, setPreference } = useTheme();
   const { openShortcuts } = useAppActions();
@@ -62,11 +70,28 @@ export function Profile() {
                     {email}
                     <Copy className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
                   </button>
-                  {me && <RoleBadge role={me.role} />}
+                  {me && <RoleBadge user={me} />}
                 </div>
-                <p className="mt-3 max-w-md text-sm text-ink-3">
-                  {isAdmin ? "You can add, edit and remove people." : "You can view everyone. Ask an admin to make changes."}
-                </p>
+                {me?.workspace && (
+                  <p className="mt-3 text-sm text-ink-2">
+                    {me.is_owner ? "You own" : "You're in"} <span className="font-medium text-ink">{me.workspace.name}</span>
+                  </p>
+                )}
+                <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Your permissions">
+                  {PERMISSIONS.map(({ key, label }) => {
+                    const on = can(key);
+                    return (
+                      <li
+                        key={key}
+                        className={`inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs ${on ? "border-line bg-surface text-ink" : "border-dashed border-line text-ink-3 line-through decoration-ink-3/50"}`}
+                      >
+                        {on ? <Check className="size-3 text-good" aria-hidden /> : <X className="size-3" aria-hidden />}
+                        {label}
+                        <span className="sr-only">{on ? "(allowed)" : "(not allowed)"}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             </div>
           )}

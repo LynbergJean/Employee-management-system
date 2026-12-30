@@ -1,11 +1,13 @@
-from fastapi import Depends
+from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from app.db.mongo_db import get_db
 from app.repository.employees import EmployeeRepository
 from app.repository.utils import UserRepository
+from app.repository.workspaces import WorkspaceRepository
 from app.controller.employees import EmployeeController
 from app.controller.auth import AuthController
+from app.controller.users import UserAdminController
 from app.auth.utils import get_current_user_email, _CREDENTIALS_EXCEPTION
 from app.models.user import UserInDB
 
@@ -28,8 +30,19 @@ async def get_auth_repository(db: AsyncIOMotorDatabase = Depends(get_employee_db
     return UserRepository(db)
 
 
-async def get_auth_controller(repo: UserRepository = Depends(get_auth_repository)) -> AuthController:
-    return AuthController(repo)
+async def get_workspace_repository(db: AsyncIOMotorDatabase = Depends(get_employee_db)) -> WorkspaceRepository:
+    return WorkspaceRepository(db)
+
+
+async def get_auth_controller(
+    repo: UserRepository = Depends(get_auth_repository),
+    workspaces: WorkspaceRepository = Depends(get_workspace_repository),
+) -> AuthController:
+    return AuthController(repo, workspaces)
+
+
+async def get_user_admin_controller(repo: UserRepository = Depends(get_auth_repository)) -> UserAdminController:
+    return UserAdminController(repo)
 
 
 async def get_current_user(token: str = Depends(oauth2_scheme), repo: UserRepository = Depends(get_auth_repository)) -> UserInDB:
@@ -40,10 +53,10 @@ async def get_current_user(token: str = Depends(oauth2_scheme), repo: UserReposi
     return user
 
 
-def require_role(required_role: str):
-    def role_checker(current_user: UserInDB = Depends(get_current_user)) -> UserInDB:
-        if current_user.role != required_role:
-            from fastapi import HTTPException, status
+def require_permission(permission: str):
+    """Checks the permission stored in the database, never one claimed in the token."""
+    def permission_checker(current_user: UserInDB = Depends(get_current_user)) -> UserInDB:
+        if not current_user.can(permission):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
         return current_user
-    return role_checker
+    return permission_checker

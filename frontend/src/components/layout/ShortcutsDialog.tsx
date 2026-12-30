@@ -7,11 +7,13 @@ const GROUPS: { title: string; items: [string[], string][] }[] = [
     items: [
       [[modKey, "K"], "Search people, pages and actions"],
       [["?"], "Show this list"],
-      [["N"], "Add a new person (admins)"],
+      [["N"], "Add a new person (needs Add)"],
       [["G", "O"], "Go to Overview"],
       [["G", "P"], "Go to People"],
       [["G", "R"], "Go to Reports"],
+      [["G", "A"], "Go to Team (needs Manage logins)"],
       [["G", "S"], "Go to Profile"],
+      [["["], "Collapse or expand the sidebar"],
     ],
   },
   {

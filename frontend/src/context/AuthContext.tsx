@@ -1,17 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AUTH_EXPIRED_EVENT, TOKEN_KEY } from "@/lib/api";
+import api, { AUTH_EXPIRED_EVENT, TOKEN_KEY } from "@/lib/api";
 import { decodeToken, isExpired } from "@/lib/session";
-import type { TokenClaims } from "@/lib/types";
+import type { CurrentUser, Permission, TokenClaims } from "@/lib/types";
 
 interface AuthContextValue {
   token: string | null;
   claims: TokenClaims | null;
-  role: TokenClaims["role"] | null;
   email: string | null;
-  isAdmin: boolean;
   isAuthenticated: boolean;
+  /** Loaded from /auth/me, so a change an admin makes shows up without signing in again. */
+  permissionsLoaded: boolean;
+  can: (permission: Permission) => boolean;
+  canView: boolean;
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  canManageUsers: boolean;
   login: (token: string) => void;
   logout: (reason?: "expired" | "manual") => void;
 }
@@ -31,6 +37,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(readToken);
   const qc = useQueryClient();
   const claims = useMemo(() => decodeToken(token), [token]);
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: async () => (await api.get<CurrentUser>("/auth/me")).data,
+    enabled: !!token && !!claims,
+    staleTime: 30_000,
+  });
+  const permissions = me.data?.permissions;
 
   const logout = useCallback(
     (reason: "expired" | "manual" = "manual") => {
@@ -80,19 +93,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  const value = useMemo<AuthContextValue>(
-    () => ({
+  const value = useMemo<AuthContextValue>(() => {
+    const has = new Set(permissions ?? []);
+    const can = (p: Permission) => has.has(p);
+    return {
       token,
       claims,
-      role: claims?.role ?? null,
       email: claims?.sub ?? null,
-      isAdmin: claims?.role === "admin",
       isAuthenticated: !!token && !!claims,
+      permissionsLoaded: !!permissions,
+      can,
+      canView: can("employees:read"),
+      canCreate: can("employees:create"),
+      canEdit: can("employees:update"),
+      canDelete: can("employees:delete"),
+      canManageUsers: can("users:manage"),
       login,
       logout,
-    }),
-    [token, claims, login, logout],
-  );
+    };
+  }, [token, claims, permissions, login, logout]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

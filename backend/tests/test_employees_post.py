@@ -94,40 +94,31 @@ def test_create_employee_duplicate_employeeID(admin_client):
     assert response2.status_code == 409
 
 
-# Characterization test: DB index rejects duplicate employeeID
+# The database itself rejects a duplicate ID inside one workspace
 def test_create_employee_duplicate_rejected_by_db_index(admin_client, test_db):
     import asyncio
-    # Create employee via API
-    admin_client.post("/employees", json=VALID_EMPLOYEE)
-    # Attempt to insert duplicate directly into DB, bypassing controller logic
     from pymongo.errors import DuplicateKeyError
-    asyncio.run(
-        test_db["employees"].create_index("employeeID", unique=True)
-    )
+    from app.db.mongo_db import apply_indexes
+
+    asyncio.run(apply_indexes(test_db))
+    admin_client.post("/employees", json=VALID_EMPLOYEE)
+    stored = asyncio.run(test_db["employees"].find_one({"employeeID": VALID_EMPLOYEE["employeeID"]}))
     with pytest.raises(DuplicateKeyError):
         asyncio.run(
-            test_db["employees"].insert_one({**VALID_EMPLOYEE, "createdAt": "2025-01-01"})
+            test_db["employees"].insert_one({**VALID_EMPLOYEE, "workspace_id": stored["workspace_id"], "createdAt": "2025-01-01"})
         )
 
 
-# Characterization test: employees collection has unique index on employeeID
-def test_employees_collection_has_unique_index_on_employeeId(admin_client, test_db):
+# The unique index covers workspace and employee ID together
+def test_employees_collection_has_unique_index_on_workspace_and_employeeId(test_db):
     import asyncio
-    # Trigger index creation by creating an employee
-    admin_client.post("/employees", json=VALID_EMPLOYEE)
-    asyncio.run(
-        test_db["employees"].create_index("employeeID", unique=True)
-    )
-    indexes = asyncio.run(
-        test_db["employees"].index_information()
-    )
-    # Find the index on employeeID
-    found = False
-    for idx in indexes.values():
-        if idx.get("key") == [("employeeID", 1)] and idx.get("unique") is True:
-            found = True
-            break
-    assert found, "Expected unique index on employeeID"
+    from app.db.mongo_db import apply_indexes
+
+    asyncio.run(apply_indexes(test_db))
+    indexes = asyncio.run(test_db["employees"].index_information())
+    keys = [(idx.get("key"), idx.get("unique")) for idx in indexes.values()]
+    assert ([("workspace_id", 1), ("employeeID", 1)], True) in keys
+    assert not any(key == [("employeeID", 1)] for key, _ in keys)
 
 
 # Characterization test: server generates createdAt

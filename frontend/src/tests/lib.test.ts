@@ -58,9 +58,9 @@ describe("people helpers", () => {
 
 describe("session", () => {
   test("decodes claims and detects expiry", () => {
-    const tok = `x.${btoa(JSON.stringify({ sub: "a@b.com", role: "admin", exp: Math.floor(Date.now() / 1000) + 60 }))}.y`;
+    const tok = `x.${btoa(JSON.stringify({ sub: "a@b.com", exp: Math.floor(Date.now() / 1000) + 60 }))}.y`;
     const c = decodeToken(tok);
-    expect(c?.role).toBe("admin");
+    expect(c?.sub).toBe("a@b.com");
     expect(isExpired(c)).toBe(false);
     expect(decodeToken("garbage")).toBeNull();
   });

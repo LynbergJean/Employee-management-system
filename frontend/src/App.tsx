@@ -11,6 +11,7 @@ import { Login } from "@/pages/Login";
 import { Register } from "@/pages/Register";
 import { People } from "@/pages/People";
 import { Profile } from "@/pages/Profile";
+import { Team } from "@/pages/Team";
 import { NotFound } from "@/pages/NotFound";
 
 // Chart-heavy pages load on demand, so sign-in stays light.
@@ -63,6 +64,7 @@ export function AppRoutes() {
           <Route index element={<Suspense fallback={<Fallback />}><Overview /></Suspense>} />
           <Route path="people" element={<People />} />
           <Route path="reports" element={<Suspense fallback={<Fallback />}><Reports /></Suspense>} />
+          <Route path="team" element={<Team />} />
           <Route path="profile" element={<Profile />} />
           {/* Old URLs keep working. */}
           <Route path="dashboard" element={<Navigate to="/" replace />} />

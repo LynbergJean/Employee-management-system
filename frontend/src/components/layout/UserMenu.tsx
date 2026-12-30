@@ -12,7 +12,7 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { useAppActions } from "./AppActions";
 
 export function UserMenu() {
-  const { email, role, claims, logout } = useAuth();
+  const { email, claims, logout } = useAuth();
   const { data: me } = useMe();
   const { preference, setPreference } = useTheme();
   const { openShortcuts } = useAppActions();
@@ -32,10 +32,11 @@ export function UserMenu() {
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-ink">{me?.name || "Signed in"}</p>
             <p className="truncate font-mono text-xs text-ink-3">{email}</p>
+            {me?.workspace && <p className="mt-0.5 truncate text-xs text-ink-3">{me.workspace.name}</p>}
           </div>
         </div>
         <div className="flex items-center justify-between px-2.5 pb-2.5">
-          {role && <RoleBadge role={role} />}
+          {me && <RoleBadge user={me} />}
           {msLeft > 0 && (
             <span className="font-mono text-[11px] text-ink-3 tabular-nums" title="Time left before you're signed out">
               session {countdown(msLeft)}

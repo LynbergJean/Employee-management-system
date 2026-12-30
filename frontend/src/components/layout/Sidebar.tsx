@@ -1,5 +1,6 @@
 import { NavLink } from "react-router-dom";
-import { BarChart3, Keyboard, LayoutGrid, PanelLeftClose, PanelLeftOpen, Search, UserRound, Users } from "lucide-react";
+import { BarChart3, KeyRound, Keyboard, LayoutGrid, PanelLeftClose, PanelLeftOpen, Search, UserRound, Users } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { useEmployees } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { Kbd, modKey } from "@/components/ui/kbd";
@@ -11,23 +12,47 @@ export const NAV = [
   { to: "/", label: "Overview", icon: LayoutGrid, keys: "G O", end: true },
   { to: "/people", label: "People", icon: Users, keys: "G P" },
   { to: "/reports", label: "Reports", icon: BarChart3, keys: "G R" },
+  { to: "/team", label: "Team", icon: KeyRound, keys: "G A", needs: "users:manage" },
   { to: "/profile", label: "Profile", icon: UserRound, keys: "G S" },
 ] as const;
 
 export function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolean; onToggle?: () => void; onNavigate?: () => void }) {
   const { data: employees, isLoading } = useEmployees();
   const { openPalette, openShortcuts } = useAppActions();
+  const { canManageUsers } = useAuth();
+  const nav = NAV.filter((n) => !("needs" in n) || canManageUsers);
 
   return (
     <div className="flex h-full flex-col">
-      <div className={cn("flex h-16 items-center", collapsed ? "justify-center" : "justify-between px-5")}>
-        {collapsed ? <LogoMark /> : <Logo />}
-        {onToggle && !collapsed && (
-          <button onClick={onToggle} className="grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-surface-3 hover:text-ink" aria-label="Collapse sidebar">
-            <PanelLeftClose className="size-4" />
-          </button>
-        )}
-      </div>
+      {collapsed ? (
+        // The expand button sits at the top, where the collapse button was, so
+        // it's in the same place you just clicked.
+        <div className="flex flex-col items-center gap-1 pt-3 pb-2">
+          <LogoMark />
+          {onToggle && (
+            <Tooltip content={<span>Expand sidebar <Kbd className="ml-1 border-ink-2 bg-transparent text-bg">[</Kbd></span>} side="right">
+              <button
+                onClick={onToggle}
+                className="mt-1 grid size-9 place-items-center rounded-[10px] border border-line bg-surface text-ink-2 shadow-sm hover:border-line-strong hover:text-ink"
+                aria-label="Expand sidebar"
+              >
+                <PanelLeftOpen className="size-4" />
+              </button>
+            </Tooltip>
+          )}
+        </div>
+      ) : (
+        <div className="flex h-16 items-center justify-between px-5">
+          <Logo />
+          {onToggle && (
+            <Tooltip content={<span>Collapse sidebar <Kbd className="ml-1 border-ink-2 bg-transparent text-bg">[</Kbd></span>} side="right">
+              <button onClick={onToggle} className="grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-surface-3 hover:text-ink" aria-label="Collapse sidebar">
+                <PanelLeftClose className="size-4" />
+              </button>
+            </Tooltip>
+          )}
+        </div>
+      )}
 
       <div className={cn("px-3 pb-3", collapsed && "px-2")}>
         <Tooltip content={collapsed ? `Search (${modKey}K)` : null} side="right">
@@ -55,8 +80,11 @@ export function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolea
 
       <nav className={cn("flex-1 space-y-0.5 px-3", collapsed && "px-2")} aria-label="Main">
         {!collapsed && <p className="px-2.5 pt-2 pb-2 text-[11px] font-semibold tracking-wider text-ink-3 uppercase">Workspace</p>}
-        {NAV.map(({ to, label, icon: Icon, keys, ...rest }) => (
+        {nav.map(({ to, label, icon: Icon, keys, ...rest }) => (
+          // The tooltip wraps a plain div: Radix merges class names as strings,
+          // which would throw away NavLink's className function.
           <Tooltip key={to} content={collapsed ? label : null} side="right">
+            <div>
             <NavLink
               to={to}
               end={"end" in rest}
@@ -86,6 +114,7 @@ export function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolea
                 </>
               )}
             </NavLink>
+            </div>
           </Tooltip>
         ))}
       </nav>
@@ -104,13 +133,6 @@ export function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolea
             )}
           </button>
         </Tooltip>
-        {onToggle && collapsed && (
-          <Tooltip content="Expand sidebar" side="right">
-            <button onClick={onToggle} className="flex h-9 w-full items-center justify-center rounded-[10px] text-ink-3 hover:bg-surface-3/70 hover:text-ink" aria-label="Expand sidebar">
-              <PanelLeftOpen className="size-4" />
-            </button>
-          </Tooltip>
-        )}
       </div>
     </div>
   );

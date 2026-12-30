@@ -17,7 +17,7 @@ const itemClass =
 
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const navigate = useNavigate();
-  const { isAdmin, logout } = useAuth();
+  const { canCreate, canManageUsers, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { data: employees } = useEmployees();
   const { openNewPerson, openShortcuts } = useAppActions();
@@ -53,7 +53,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
               <Command.Empty className="py-12 text-center text-sm text-ink-3">Nothing matches that. Try a name, an ID or a department.</Command.Empty>
 
               <Command.Group heading="Actions">
-                {isAdmin && (
+                {canCreate && (
                   <Command.Item className={itemClass} onSelect={() => run(openNewPerson)} keywords={["add", "create", "hire", "employee"]}>
                     <Plus /> Add a new person <Kbd className="ml-auto">N</Kbd>
                   </Command.Item>
@@ -70,7 +70,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
               </Command.Group>
 
               <Command.Group heading="Go to">
-                {NAV.map(({ to, label, icon: Icon, keys }) => (
+                {NAV.filter((n) => !("needs" in n) || canManageUsers).map(({ to, label, icon: Icon, keys }) => (
                   <Command.Item key={to} className={itemClass} onSelect={() => run(() => navigate(to))}>
                     <Icon /> {label}
                     <span className="ml-auto font-mono text-[11px] tracking-widest text-ink-3">{keys}</span>

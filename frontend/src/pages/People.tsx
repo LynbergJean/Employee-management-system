@@ -38,7 +38,7 @@ function usePersisted<T extends string>(key: string, initial: T) {
 }
 
 export function People() {
-  const { isAdmin } = useAuth();
+  const { canCreate, canEdit, canDelete } = useAuth();
   const { openNewPerson } = useAppActions();
   const { data: employees, isLoading, isError, error, refetch } = useEmployees();
   const update = useUpdateEmployee();
@@ -161,7 +161,7 @@ export function People() {
         if (e) open(e);
       },
       x: () => {
-        if (isAdmin && focusedId) setRowSelection((s) => ({ ...s, [focusedId]: !s[focusedId] }));
+        if ((canEdit || canDelete) && focusedId) setRowSelection((s) => ({ ...s, [focusedId]: !s[focusedId] }));
       },
       escape: () => {
         if (Object.keys(rowSelection).length) setRowSelection({});
@@ -193,7 +193,7 @@ export function People() {
             <Button variant="secondary" onClick={() => downloadCsv(exportRows, "people.csv")} disabled={!exportRows.length}>
               <Download /> Export{selected.length ? ` ${selected.length}` : filtersActive ? " filtered" : ""}
             </Button>
-            {isAdmin && (
+            {canCreate && (
               <Button variant="accent" onClick={openNewPerson}>
                 <Plus /> Add person
               </Button>
@@ -305,8 +305,8 @@ export function People() {
           <EmptyState
             icon={<Users />}
             title="No one here yet"
-            body={isAdmin ? "Add your first person and they'll show up here." : "An admin hasn't added anyone yet."}
-            action={isAdmin && <Button variant="accent" onClick={openNewPerson}><Plus /> Add person</Button>}
+            body={canCreate ? "Add your first person and they'll show up here." : "Nobody has been added yet."}
+            action={canCreate && <Button variant="accent" onClick={openNewPerson}><Plus /> Add person</Button>}
           />
         ) : filtered.length === 0 ? (
           <EmptyState
@@ -318,7 +318,8 @@ export function People() {
         ) : view === "table" ? (
           <PeopleTable
             data={filtered}
-            isAdmin={isAdmin}
+            canEdit={canEdit}
+            canDelete={canDelete}
             density={density}
             sorting={sorting}
             onSortingChange={setSorting}
@@ -351,7 +352,7 @@ export function People() {
             aria-label="Bulk actions"
           >
             <span className="mr-2 text-sm font-medium tabular-nums">{selected.length} selected</span>
-            <Menu>
+            {canEdit && <Menu>
               <MenuTrigger asChild>
                 <button className="flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium text-bg/80 hover:bg-bg/10 hover:text-bg">
                   <CircleDot className="size-4" /> Set status
@@ -364,19 +365,21 @@ export function People() {
                   </MenuItem>
                 ))}
               </MenuContent>
-            </Menu>
+            </Menu>}
             <button onClick={() => downloadCsv(selected, "people-selection.csv")} className="flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium text-bg/80 hover:bg-bg/10 hover:text-bg">
               <Download className="size-4" /> Export
             </button>
-            <button
-              onClick={() => {
-                deletePeople(selected);
-                setRowSelection({});
-              }}
-              className="flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium text-[#ff8a75] hover:bg-bg/10"
-            >
-              <Trash2 className="size-4" /> Delete
-            </button>
+            {canDelete && (
+              <button
+                onClick={() => {
+                  deletePeople(selected);
+                  setRowSelection({});
+                }}
+                className="flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium text-[#ff8a75] hover:bg-bg/10"
+              >
+                <Trash2 className="size-4" /> Delete
+              </button>
+            )}
             <span className="mx-1 h-5 w-px bg-bg/15" />
             <button onClick={() => setRowSelection({})} className="grid size-8 place-items-center rounded-lg text-bg/60 hover:bg-bg/10 hover:text-bg" aria-label="Clear selection">
               <X className="size-4" />
@@ -392,7 +395,7 @@ export function People() {
         onNext={openIndex >= 0 && openIndex < ordered.length - 1 ? () => step(1) : undefined}
         position={openIndex >= 0 ? { index: openIndex, total: ordered.length } : undefined}
       />
-      {isAdmin && editing && <EmployeeFormDialog mode="edit" employee={editing} open onOpenChange={(o) => !o && setEditing(null)} />}
+      {canEdit && editing && <EmployeeFormDialog mode="edit" employee={editing} open onOpenChange={(o) => !o && setEditing(null)} />}
     </>
   );
 }

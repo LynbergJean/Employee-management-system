@@ -28,7 +28,7 @@ function greeting() {
 const today = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date());
 
 export function Overview() {
-  const { email, isAdmin } = useAuth();
+  const { email, canCreate } = useAuth();
   const { data: me } = useMe();
   const { data: employees, isLoading } = useEmployees();
   const { openNewPerson } = useAppActions();
@@ -86,7 +86,7 @@ export function Overview() {
             <Button variant="secondary" asChild>
               <Link to="/reports">Full reports</Link>
             </Button>
-            {isAdmin && (
+            {canCreate && (
               <Button variant="accent" onClick={openNewPerson}>
                 <Plus /> Add person
               </Button>

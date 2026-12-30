@@ -7,9 +7,26 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppRoutes } from "@/App";
 
 /** A JWT-shaped token; only the payload is read client-side. */
-export function fakeToken(role: "admin" | "user" = "admin", email = "admin@demo.com") {
+export function fakeToken(email = "admin@demo.com") {
   const b64 = (o: object) => btoa(JSON.stringify(o)).replace(/=+$/, "");
-  return `${b64({ alg: "HS256" })}.${b64({ sub: email, role, exp: Math.floor(Date.now() / 1000) + 1800, iat: Math.floor(Date.now() / 1000) })}.sig`;
+  return `${b64({ alg: "HS256" })}.${b64({ sub: email, exp: Math.floor(Date.now() / 1000) + 1800, iat: Math.floor(Date.now() / 1000) })}.sig`;
+}
+
+export const ALL = ["employees:read", "employees:create", "employees:update", "employees:delete", "users:manage"];
+export const READ_ONLY = ["employees:read"];
+
+/** What GET /auth/me returns for a signed-in account with these permissions. */
+export function fakeMe(permissions: string[] = ALL, extra: Record<string, unknown> = {}) {
+  return {
+    id: "1",
+    name: "Admin Demo",
+    email: "admin@demo.com",
+    permissions,
+    is_owner: permissions.length === ALL.length,
+    workspace: { id: "w1", name: "Demo Co" },
+    activity_logs: [],
+    ...extra,
+  };
 }
 
 export const employees = [
