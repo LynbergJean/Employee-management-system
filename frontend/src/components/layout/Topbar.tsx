@@ -9,7 +9,7 @@ import { UserMenu } from "./UserMenu";
 import { useAppActions } from "./AppActions";
 
 export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
-  const { isAdmin } = useAuth();
+  const { canCreate } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { openPalette, openNewPerson } = useAppActions();
 
@@ -35,7 +35,7 @@ export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
       </div>
 
       <div className="flex items-center gap-1.5">
-        {isAdmin && (
+        {canCreate && (
           <Tooltip content={<span>New person <Kbd className="ml-1 border-ink-2 bg-transparent text-bg">N</Kbd></span>}>
             <Button variant="primary" size="sm" onClick={openNewPerson} className="hidden sm:inline-flex">
               <Plus /> New person

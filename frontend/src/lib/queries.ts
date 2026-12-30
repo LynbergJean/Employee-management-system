@@ -1,11 +1,13 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api, { TOKEN_KEY } from "./api";
-import type { CurrentUser, Employee, EmployeeCreate, EmployeeUpdate } from "./types";
+import { useAuth } from "@/context/AuthContext";
+import type { CurrentUser, Employee, EmployeeCreate, EmployeeUpdate, Member, MemberCreate, Permission } from "./types";
 
 export const keys = {
   employees: ["employees"] as const,
   me: ["me"] as const,
+  members: ["members"] as const,
 };
 
 /* ------------------------------------------------------------------
@@ -50,9 +52,12 @@ if (typeof window !== "undefined") {
 
 export function useEmployees() {
   const pendingIds = usePendingDeletes();
+  const { canView } = useAuth();
   const query = useQuery({
     queryKey: keys.employees,
     queryFn: async () => (await api.get<Employee[]>("/employees")).data,
+    // Without the View permission the server says 403, so don't ask.
+    enabled: canView,
   });
   const data = useMemo(
     () => (query.data ?? []).filter((e) => !pendingIds.has(e.employeeID)),
@@ -66,7 +71,58 @@ export function useMe(enabled = true) {
     queryKey: keys.me,
     queryFn: async () => (await api.get<CurrentUser>("/auth/me")).data,
     enabled,
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
+  });
+}
+
+/* Logins in your workspace (needs the Manage logins permission). */
+
+export function useMembers(enabled = true) {
+  return useQuery({
+    queryKey: keys.members,
+    queryFn: async () => (await api.get<Member[]>("/users")).data,
+    enabled,
+  });
+}
+
+export function useCreateMember() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: MemberCreate) => (await api.post<Member>("/users", payload)).data,
+    onSuccess: (created) => {
+      qc.setQueryData<Member[]>(keys.members, (old) => (old ? [...old, created] : [created]));
+      qc.invalidateQueries({ queryKey: keys.me });
+    },
+  });
+}
+
+export function useSetPermissions() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ email, permissions }: { email: string; permissions: Permission[] }) =>
+      (await api.put<Member>(`/users/${encodeURIComponent(email)}/permissions`, { permissions })).data,
+    // Optimistic, so a switch flips the moment you click it.
+    onMutate: async ({ email, permissions }) => {
+      await qc.cancelQueries({ queryKey: keys.members });
+      const previous = qc.getQueryData<Member[]>(keys.members);
+      qc.setQueryData<Member[]>(keys.members, (old) => old?.map((m) => (m.email === email ? { ...m, permissions } : m)));
+      return { previous };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.previous) qc.setQueryData(keys.members, ctx.previous);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.members }),
+  });
+}
+
+export function useRemoveMember() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (email: string) => {
+      await api.delete(`/users/${encodeURIComponent(email)}`);
+      return email;
+    },
+    onSuccess: (email) => qc.setQueryData<Member[]>(keys.members, (old) => old?.filter((m) => m.email !== email)),
   });
 }
 

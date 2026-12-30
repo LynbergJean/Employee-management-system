@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Lock } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { motion } from "framer-motion";
 import { Dialog as D } from "radix-ui";
 import { useAuth } from "@/context/AuthContext";
@@ -14,7 +16,7 @@ import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 
 export function AppShell() {
-  const { isAdmin } = useAuth();
+  const { canCreate, canView, canManageUsers, permissionsLoaded } = useAuth();
   const { toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -35,9 +37,9 @@ export function AppShell() {
     () => ({
       openPalette: () => setPalette(true),
       openShortcuts: () => setShortcuts(true),
-      openNewPerson: () => isAdmin && setNewPerson(true),
+      openNewPerson: () => canCreate && setNewPerson(true),
     }),
-    [isAdmin],
+    [canCreate],
   );
 
   const anyDialog = palette || shortcuts || newPerson;
@@ -50,6 +52,7 @@ export function AppShell() {
       "g p": () => navigate("/people"),
       "g r": () => navigate("/reports"),
       "g s": () => navigate("/profile"),
+      "g a": () => canManageUsers && navigate("/team"),
       "g t": toggleTheme,
       "[": toggleCollapsed,
     },
@@ -87,7 +90,7 @@ export function AppShell() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
             >
-              <Outlet />
+              {permissionsLoaded && !canView && !["/profile", "/team"].includes(location.pathname) ? <NoAccess /> : <Outlet />}
             </motion.div>
           </main>
         </div>
@@ -95,8 +98,26 @@ export function AppShell() {
 
       <CommandPalette open={palette} onOpenChange={setPalette} />
       <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
-      {isAdmin && <EmployeeFormDialog mode="create" open={newPerson} onOpenChange={setNewPerson} />}
+      {canCreate && <EmployeeFormDialog mode="create" open={newPerson} onOpenChange={setNewPerson} />}
     </AppActionsContext.Provider>
+  );
+}
+
+/** Shown in place of a page when the account can't view employee records. */
+function NoAccess() {
+  return (
+    <div className="mx-auto mt-16 max-w-md text-center">
+      <div className="mx-auto grid size-12 place-items-center rounded-2xl border border-line bg-surface text-ink-3">
+        <Lock className="size-5" />
+      </div>
+      <h1 className="display mt-6 text-[36px] text-ink">No access to people yet</h1>
+      <p className="mt-3 text-[15px] text-ink-2">
+        Your login doesn't have the View permission. Ask an admin in your workspace to turn it on. It works as soon as they do, no need to sign in again.
+      </p>
+      <Button variant="secondary" className="mt-6" asChild>
+        <Link to="/profile">See your permissions</Link>
+      </Button>
+    </div>
   );
 }
 

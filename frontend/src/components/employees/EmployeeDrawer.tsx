@@ -35,7 +35,7 @@ export function copy(text: string, what: string) {
 }
 
 export function EmployeeDrawer({ employee, onClose, onPrev, onNext, position }: Props) {
-  const { isAdmin } = useAuth();
+  const { canEdit, canDelete } = useAuth();
   const [editing, setEditing] = useState(false);
   const update = useUpdateEmployee();
   const deletePeople = useDeletePeople();
@@ -46,7 +46,7 @@ export function EmployeeDrawer({ employee, onClose, onPrev, onNext, position }: 
       k: () => onPrev?.(),
       arrowdown: () => onNext?.(),
       j: () => onNext?.(),
-      e: () => isAdmin && setEditing(true),
+      e: () => canEdit && setEditing(true),
     },
     !!employee && !editing,
   );
@@ -98,7 +98,7 @@ export function EmployeeDrawer({ employee, onClose, onPrev, onNext, position }: 
                   {employee.role} <span className="text-ink-3">in</span> {employee.department}
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-2">
-                  {isAdmin ? (
+                  {canEdit ? (
                     <Menu>
                       <MenuTrigger className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label="Change status">
                         <span className="flex items-center gap-1">
@@ -148,20 +148,24 @@ export function EmployeeDrawer({ employee, onClose, onPrev, onNext, position }: 
               </div>
             </div>
 
-            {isAdmin && (
+            {(canEdit || canDelete) && (
               <div className="flex shrink-0 items-center gap-2 border-t border-line bg-surface-2 px-4 py-3">
-                <Button variant="danger-ghost" size="sm" onClick={() => { deletePeople([employee]); onClose(); }}>
-                  <Trash2 /> Delete
-                </Button>
-                <Button variant="primary" size="sm" className="ml-auto" onClick={() => setEditing(true)}>
-                  <Pencil /> Edit <Kbd className="ml-1 border-ink-2 bg-transparent text-bg">E</Kbd>
-                </Button>
+                {canDelete && (
+                  <Button variant="danger-ghost" size="sm" onClick={() => { deletePeople([employee]); onClose(); }}>
+                    <Trash2 /> Delete
+                  </Button>
+                )}
+                {canEdit && (
+                  <Button variant="primary" size="sm" className="ml-auto" onClick={() => setEditing(true)}>
+                    <Pencil /> Edit <Kbd className="ml-1 border-ink-2 bg-transparent text-bg">E</Kbd>
+                  </Button>
+                )}
               </div>
             )}
           </SheetContent>
         )}
       </D.Root>
-      {employee && isAdmin && <EmployeeFormDialog mode="edit" employee={employee} open={editing} onOpenChange={setEditing} />}
+      {employee && canEdit && <EmployeeFormDialog mode="edit" employee={employee} open={editing} onOpenChange={setEditing} />}
     </>
   );
 }

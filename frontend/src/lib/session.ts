@@ -6,7 +6,7 @@ export function decodeToken(token: string | null): TokenClaims | null {
     const part = token.split(".")[1];
     const json = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
     const claims = JSON.parse(json) as TokenClaims;
-    if (!claims.sub || !claims.role) return null;
+    if (!claims.sub) return null;
     return claims;
   } catch {
     return null;

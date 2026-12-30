@@ -27,7 +27,8 @@ export type Density = "comfortable" | "compact";
 
 interface Props {
   data: Employee[];
-  isAdmin: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
   density: Density;
   sorting: SortingState;
   onSortingChange: (s: SortingState) => void;
@@ -68,7 +69,7 @@ export const COLUMN_LABELS: Record<string, string> = {
 };
 
 export function PeopleTable(props: Props) {
-  const { data, isAdmin, density, focusedId, onFocus, onOpen, onEdit, onDelete, query } = props;
+  const { data, canEdit, canDelete, density, focusedId, onFocus, onOpen, onEdit, onDelete, query } = props;
   const tbodyRef = useRef<HTMLTableSectionElement>(null);
 
   const columns = useMemo<ColumnDef<Employee>[]>(
@@ -173,26 +174,22 @@ export function PeopleTable(props: Props) {
                 <MenuItem onSelect={() => onOpen(e)} shortcut="↵"><Eye /> View details</MenuItem>
                 <MenuItem onSelect={() => copy(e.email, "Email")}><Copy /> Copy email</MenuItem>
                 <MenuItem onSelect={() => (window.location.href = `mailto:${e.email}`)}><Mail /> Send email</MenuItem>
-                {isAdmin && (
-                  <>
-                    <MenuSeparator />
-                    <MenuItem onSelect={() => onEdit(e)}><Pencil /> Edit</MenuItem>
-                    <MenuItem danger onSelect={() => onDelete([e])}><Trash2 /> Delete</MenuItem>
-                  </>
-                )}
+                {(canEdit || canDelete) && <MenuSeparator />}
+                {canEdit && <MenuItem onSelect={() => onEdit(e)}><Pencil /> Edit</MenuItem>}
+                {canDelete && <MenuItem danger onSelect={() => onDelete([e])}><Trash2 /> Delete</MenuItem>}
               </MenuContent>
             </Menu>
           </div>
         ),
       },
     ],
-    [density, isAdmin, onDelete, onEdit, onOpen, query],
+    [density, canEdit, canDelete, onDelete, onEdit, onOpen, query],
   );
 
   const table = useReactTable({
     data,
     columns,
-    state: { sorting: props.sorting, rowSelection: props.rowSelection, columnVisibility: { ...props.columnVisibility, select: isAdmin } },
+    state: { sorting: props.sorting, rowSelection: props.rowSelection, columnVisibility: { ...props.columnVisibility, select: canEdit || canDelete } },
     getRowId: (e) => e.employeeID,
     onSortingChange: (u) => props.onSortingChange(typeof u === "function" ? u(props.sorting) : u),
     onRowSelectionChange: (u) => props.onRowSelectionChange(typeof u === "function" ? u(props.rowSelection) : u),

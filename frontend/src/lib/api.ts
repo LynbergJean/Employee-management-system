@@ -71,7 +71,10 @@ export function parseApiError(err: unknown, fallback = "Something went wrong. Pl
     message = issues.length === 1 ? cleanMsg(issues[0].msg) : "Some fields need attention.";
   }
 
-  if (status === 403) message = "You don't have permission to do that. Ask an admin.";
+  // The server's own reason is clearer when it has one ("You can't remove the workspace owner").
+  if (status === 403 && (typeof detail !== "string" || detail === "Insufficient permissions")) {
+    message = "You don't have permission to do that. Ask an admin.";
+  }
   const retryAfter = status === 429 ? Number(headers?.["retry-after"]) || 60 : undefined;
   return { message, status, fields, retryAfter };
 }

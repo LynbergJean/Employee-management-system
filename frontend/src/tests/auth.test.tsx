@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
 import { expect, test, vi } from "vitest";
 import api from "@/lib/api";
-import { employees, fakeToken, renderApp } from "./utils";
+import { employees, fakeMe, fakeToken, renderApp } from "./utils";
 
 test("signed-out visitors land on the sign-in page", () => {
   renderApp("/people");
@@ -10,9 +10,9 @@ test("signed-out visitors land on the sign-in page", () => {
 });
 
 test("signing in stores the token and opens the app", async () => {
-  const token = fakeToken("admin");
+  const token = fakeToken();
   const post = vi.spyOn(api, "post").mockResolvedValue({ data: { access_token: token, token_type: "bearer" } });
-  vi.spyOn(api, "get").mockImplementation(async (url: string) => ({ data: url === "/employees" ? employees : { id: "1", name: "Admin Demo", email: "admin@demo.com", role: "admin", activity_logs: [] } }));
+  vi.spyOn(api, "get").mockImplementation(async (url: string) => ({ data: url === "/employees" ? employees : fakeMe() }));
 
   renderApp("/login");
   fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "admin@demo.com" } });
@@ -38,7 +38,7 @@ test("a wrong password shows a clear message", async () => {
 
 test("an expired token is discarded on load", () => {
   const b64 = (o: object) => btoa(JSON.stringify(o));
-  localStorage.setItem("token", `${b64({})}.${b64({ sub: "x@y.com", role: "user", exp: 1 })}.s`);
+  localStorage.setItem("token", `${b64({})}.${b64({ sub: "x@y.com", exp: 1 })}.s`);
   renderApp("/");
   expect(screen.getByRole("heading", { name: /welcome back/i })).toBeInTheDocument();
   expect(localStorage.getItem("token")).toBeNull();

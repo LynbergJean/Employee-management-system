@@ -4,7 +4,6 @@ os.environ.setdefault("BCRYPT_ROUNDS","4")
 os.environ.setdefault("JWT_SECRET_KEY", "test-only-jwt-key-not-used-anywhere-else-0123456789")
 
 import pytest
-import asyncio
 from fastapi.testclient import TestClient
 from mongomock_motor import AsyncMongoMockClient
 from app.main import app
@@ -42,22 +41,21 @@ def client(test_db):
 
 
 @pytest.fixture()
-def auth_admin_token(client, test_db):
-    # register
+def auth_admin_token(client):
+    # Signing up makes you the owner of a new workspace, with every permission.
     client.post("/auth/register", json=ADMIN_USER)
-    # promote to admin directly in test_db
-    asyncio.run(
-        test_db.users.update_one({"email": ADMIN_USER["email"]}, {"$set": {"role": "admin"}})
-    )
-    # login to get token with admin role
     response = client.post("/auth/login", json=ADMIN_USER)
     return response.json()["access_token"]
 
 
 @pytest.fixture()
-def auth_user_token(client):
-    # register and login as regular user
-    client.post("/auth/register", json=REGULAR_USER)
+def auth_user_token(client, auth_admin_token):
+    # The admin creates a read-only login in their workspace, then that person signs in.
+    client.post(
+        "/users",
+        json={**REGULAR_USER, "permissions": ["employees:read"]},
+        headers={"Authorization": f"Bearer {auth_admin_token}"},
+    )
     response = client.post("/auth/login", json=REGULAR_USER)
     return response.json()["access_token"]
 

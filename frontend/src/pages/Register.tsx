@@ -23,7 +23,7 @@ const COLORS = ["bg-bad", "bg-bad", "bg-warn", "bg-good", "bg-good"];
 export function Register() {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: "", email: "", password: "", confirm: "" });
+  const [form, setForm] = useState({ name: "", email: "", password: "", confirm: "", workspace: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -50,7 +50,7 @@ export function Register() {
     setLoading(true);
     const creds = { email: form.email.trim(), password: form.password };
     try {
-      await api.post("/auth/register", { name: form.name.trim(), ...creds });
+      await api.post("/auth/register", { name: form.name.trim(), workspace_name: form.workspace.trim() || undefined, ...creds });
     } catch (err) {
       const p = parseApiError(err, "Couldn't create the account.");
       if (p.status === 409) setErrors({ email: "An account with this email already exists." });
@@ -76,7 +76,7 @@ export function Register() {
   return (
     <AuthLayout quote={<>Every person,<br /><em className="text-[#ff6a33]">accounted for.</em></>}>
       <h2 className="display text-[44px] text-ink">Create an account</h2>
-      <p className="mt-2 text-[15px] text-ink-2">New accounts can view the directory. Admins can make changes.</p>
+      <p className="mt-2 text-[15px] text-ink-2">You get your own private workspace with full access. Then you add your people and give each one a login.</p>
 
       {formError && (
         <div role="alert" className="mt-6 rounded-xl border border-bad/30 bg-bad-soft px-3.5 py-3 text-sm text-bad">
@@ -87,6 +87,9 @@ export function Register() {
       <form onSubmit={handleSubmit} className="mt-8 space-y-4" noValidate>
         <Field label="Full name" error={errors.name}>
           {(p) => <Input {...p} autoComplete="name" placeholder="Jane Doe" value={form.name} onChange={set("name")} autoFocus />}
+        </Field>
+        <Field label="Company or team name" error={errors.workspace_name} hint="Optional. You can leave it blank.">
+          {(p) => <Input {...p} autoComplete="organization" placeholder="Acme Inc." value={form.workspace} onChange={set("workspace")} maxLength={80} />}
         </Field>
         <Field label="Work email" error={errors.email}>
           {(p) => <Input {...p} type="email" autoComplete="email" placeholder="you@company.com" value={form.email} onChange={set("email")} />}

@@ -1,4 +1,4 @@
-import { CircleCheck, CircleMinus, CirclePause, CircleX, ShieldCheck, User } from "lucide-react";
+import { Crown, CircleCheck, CircleMinus, CirclePause, CircleX, ShieldCheck, User } from "lucide-react";
 import { statusTone } from "@/lib/people";
 import { cn } from "@/lib/utils";
 
@@ -32,12 +32,20 @@ export function StatusBadge({ status, className }: { status: string; className?:
   );
 }
 
-export function RoleBadge({ role }: { role: string }) {
-  const admin = role === "admin";
+/** Owner made the workspace. Admin can manage logins. Everyone else is a member. */
+export function accessLevel(user: { is_owner: boolean; permissions: string[] }) {
+  if (user.is_owner) return "Owner";
+  if (user.permissions.includes("users:manage")) return "Admin";
+  return "Member";
+}
+
+export function RoleBadge({ user }: { user: { is_owner: boolean; permissions: string[] } }) {
+  const level = accessLevel(user);
+  const Icon = level === "Owner" ? Crown : level === "Admin" ? ShieldCheck : User;
   return (
-    <Badge tone={admin ? "accent" : "neutral"}>
-      {admin ? <ShieldCheck aria-hidden /> : <User aria-hidden />}
-      {admin ? "Admin" : "Member"}
+    <Badge tone={level === "Member" ? "neutral" : "accent"}>
+      <Icon aria-hidden />
+      {level}
     </Badge>
   );
 }

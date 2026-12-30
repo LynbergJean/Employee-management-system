@@ -1,7 +1,7 @@
-"""Who may do what: the role checks on the employee endpoints.
+"""Who may do what: the permission checks on the employee endpoints.
 
-Members can read, only admins can write, and the role that counts is the one
-stored in the database, not the one written into the token at sign-in.
+A read-only member can read but not write, each write needs its own permission,
+and the permissions that count are the ones stored in the database right now.
 """
 import asyncio
 
@@ -30,7 +30,7 @@ def existing_employee(client, auth_admin_token):
     return response.json()
 
 
-# Members can read but not write
+# A read-only member can read but not write
 
 def test_member_cannot_create_employee(client, auth_user_token, test_db):
     response = client.post("/employees", json=VALID_EMPLOYEE, headers=bearer(auth_user_token))
@@ -80,16 +80,16 @@ def test_requests_without_a_valid_token_get_401(client, method, url, body, heade
     assert response.status_code == 401
 
 
-# The stored role is what counts
+# The stored permissions are what count
 
-def test_demoted_admin_loses_write_access_with_the_same_token(client, auth_admin_token, test_db):
-    # The token was issued while the account was an admin and still says so.
+def test_removing_a_permission_applies_to_the_same_token(client, auth_admin_token, test_db):
     assert client.post("/employees", json=VALID_EMPLOYEE, headers=bearer(auth_admin_token)).status_code == 201
 
-    asyncio.run(test_db.users.update_one({"email": ADMIN_EMAIL}, {"$set": {"role": "user"}}))
+    asyncio.run(test_db.users.update_one({"email": ADMIN_EMAIL}, {"$pull": {"permissions": "employees:delete"}}))
 
     response = client.delete(EMPLOYEE_URL, headers=bearer(auth_admin_token))
     assert response.status_code == 403
+    assert client.get(EMPLOYEE_URL, headers=bearer(auth_admin_token)).status_code == 200
 
 
 def test_token_for_a_deleted_account_is_rejected(client, auth_user_token, test_db):
@@ -97,10 +97,70 @@ def test_token_for_a_deleted_account_is_rejected(client, auth_user_token, test_d
     assert client.get("/employees", headers=bearer(auth_user_token)).status_code == 401
 
 
-def test_public_signup_cannot_choose_the_admin_role(client, test_db):
-    user = {"name": "Eve", "email": "eve@example.com", "password": "password123", "role": "admin"}
+def test_token_carries_no_permissions(client, auth_admin_token):
+    from jose import jwt
+    claims = jwt.get_unverified_claims(auth_admin_token)
+    assert set(claims) == {"sub", "exp", "iat"}
+
+
+# Each permission unlocks exactly one action
+
+@pytest.mark.parametrize(
+    "permission, method, url, body, ok",
+    [
+        ("employees:read", "get", "/employees", None, 200),
+        ("employees:create", "post", "/employees", {**VALID_EMPLOYEE, "employeeID": "EMP0000099999"}, 201),
+        ("employees:update", "put", EMPLOYEE_URL, {"role": "Lead"}, 200),
+        ("employees:delete", "delete", EMPLOYEE_URL, None, 204),
+    ],
+)
+def test_each_permission_allows_only_its_own_action(client, existing_employee, auth_admin_token, test_db, permission, method, url, body, ok):
+    person = {"name": "Pat Only", "email": "pat@test.com", "password": "patpass123"}
+    created = client.post("/users", json={**person, "permissions": [permission]}, headers=bearer(auth_admin_token))
+    assert created.status_code == 201
+    token = client.post("/auth/login", json={"email": person["email"], "password": person["password"]}).json()["access_token"]
+
+    kwargs = {"headers": bearer(token)}
+    if body is not None:
+        kwargs["json"] = body
+    assert getattr(client, method)(url, **kwargs).status_code == ok
+
+    # Every other write is still refused.
+    others = {
+        "employees:create": ("post", "/employees", {**VALID_EMPLOYEE, "employeeID": "EMP0000088888"}),
+        "employees:update": ("put", EMPLOYEE_URL, {"role": "Nope"}),
+        "employees:delete": ("delete", EMPLOYEE_URL, None),
+    }
+    for other, (m, u, b) in others.items():
+        if other == permission:
+            continue
+        kw = {"headers": bearer(token)}
+        if b is not None:
+            kw["json"] = b
+        assert getattr(client, m)(u, **kw).status_code in (403, 404), other
+
+
+def test_without_read_permission_you_cannot_list_employees(client, existing_employee, auth_admin_token):
+    person = {"name": "No Read", "email": "noread@test.com", "password": "noread123"}
+    client.post("/users", json={**person, "permissions": []}, headers=bearer(auth_admin_token))
+    token = client.post("/auth/login", json={"email": person["email"], "password": person["password"]}).json()["access_token"]
+    assert client.get("/employees", headers=bearer(token)).status_code == 403
+    assert client.get(EMPLOYEE_URL, headers=bearer(token)).status_code == 403
+    # They can still see their own account.
+    assert client.get("/auth/me", headers=bearer(token)).status_code == 200
+
+
+def test_public_signup_cannot_join_someone_elses_workspace(client, existing_employee, auth_admin_token, test_db):
+    admin = asyncio.run(test_db.users.find_one({"email": ADMIN_EMAIL}))
+    user = {
+        "name": "Eve", "email": "eve@example.com", "password": "password123",
+        "workspace_id": admin["workspace_id"], "is_owner": False, "permissions": [],
+    }
     response = client.post("/auth/register", json=user)
     assert response.status_code == 201
-    assert response.json()["role"] == "user"
     stored = asyncio.run(test_db.users.find_one({"email": user["email"]}))
-    assert stored["role"] == "user"
+    assert stored["workspace_id"] != admin["workspace_id"]
+    assert stored["is_owner"] is True
+
+    token = client.post("/auth/login", json={"email": user["email"], "password": user["password"]}).json()["access_token"]
+    assert client.get("/employees", headers=bearer(token)).json() == []
